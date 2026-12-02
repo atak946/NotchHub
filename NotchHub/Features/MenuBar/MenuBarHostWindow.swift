@@ -1,9 +1,12 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
 /// The window server window that draws an icon. Control Center owns it, not the icon's app.
 struct MenuBarHostWindow: Sendable {
     private static let statusItemLayer = 25
+    private static let barLayer = 24
+    private static let barAgentBundleID = "com.apple.MenuBarAgent"
     private static let horizontalTolerance: CGFloat = 4
     private static let verticalTolerance: CGFloat = 14
 
@@ -26,6 +29,25 @@ struct MenuBarHostWindow: Sendable {
             return MenuBarHostWindow(id: id, ownerPID: pid, frame: frame, name: info[kCGWindowName as String] as? String)
         }
     }
+
+    /// macOS 27 only: the windows of `MenuBarAgent` that draw every icon of one display's menu bar.
+    static func bars() -> [MenuBarHostWindow] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.compactMap { info in
+            guard info[kCGWindowLayer as String] as? Int == barLayer,
+                  let id = info[kCGWindowNumber as String] as? CGWindowID,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  // Owner names are hidden without Screen Recording access; the bundle identifier is not.
+                  NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == barAgentBundleID,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds)
+            else { return nil }
+            return MenuBarHostWindow(id: id, ownerPID: pid, frame: frame, name: nil)
+        }
+    }
+
+    /// Up to macOS 26 every icon has a window of its own; macOS 27 draws the whole bar in one.
+    static var drawsEachIcon: Bool { !MenuBarRestriction.isRequired }
 
     /// Apps report a frame a few points off the window's, but share its center.
     func hosts(_ itemFrame: CGRect) -> Bool {

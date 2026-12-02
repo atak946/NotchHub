@@ -42,11 +42,44 @@ struct MenuBarIconCapture: Sendable {
         }
     }
 
+    /// What the bar showed for icons that are on screen now (macOS 27, where no icon has its own window).
+    struct BarSnapshot: Sendable {
+        var icons: [String: Icon] = [:]
+        /// Items the bar draws nothing for: reported by their app, but not shown.
+        var blank: Set<String> = []
+    }
+
+    /// Cuts each on-screen item out of the bar window that draws it. Empty without Screen Recording access.
+    func barSnapshot(of items: [MenuBarItem]) async -> BarSnapshot {
+        guard Self.isAllowed else { return BarSnapshot() }
+        var snapshot = BarSnapshot()
+        for bar in MenuBarHostWindow.bars() {
+            let inBar = items.filter { bar.frame.contains($0.frame) }
+            // A bar that drew nothing at all was captured too early, which says nothing about its items.
+            guard !inBar.isEmpty, let image = Self.capture(bar.id), Self.contentBounds(of: image) != nil else { continue }
+            let scale = CGFloat(image.width) / bar.frame.width
+            for item in inBar {
+                let rect = CGRect(
+                    x: (item.frame.minX - bar.frame.minX) * scale, y: (item.frame.minY - bar.frame.minY) * scale,
+                    width: item.frame.width * scale, height: item.frame.height * scale
+                ).integral
+                if let icon = image.cropping(to: rect).flatMap({ Self.icon(in: $0, pointsPerPixel: 1 / scale) }) {
+                    snapshot.icons[item.id] = icon
+                } else {
+                    snapshot.blank.insert(item.id)
+                }
+            }
+        }
+        return snapshot
+    }
+
     private static func icon(of window: MenuBarHostWindow) -> Icon? {
-        guard let image = capture(window.id), let content = contentBounds(of: image),
-              let cropped = image.cropping(to: content)
-        else { return nil }
-        let scale = window.frame.width / CGFloat(image.width)
+        guard let image = capture(window.id) else { return nil }
+        return icon(in: image, pointsPerPixel: window.frame.width / CGFloat(image.width))
+    }
+
+    private static func icon(in image: CGImage, pointsPerPixel scale: CGFloat) -> Icon? {
+        guard let content = contentBounds(of: image), let cropped = image.cropping(to: content) else { return nil }
         return Icon(image: cropped, size: CGSize(width: content.width * scale, height: content.height * scale))
     }
 

@@ -67,6 +67,20 @@ enum MenuBarLayout {
         }
     }
 
+    /// Without a window per icon (macOS 27 draws the whole bar in one), items are only told apart by frame.
+    static func uniqueFrames(_ items: [MenuBarItem]) -> [MenuBarItem] {
+        var seen = Set<[Int]>()
+        return items.filter { item in
+            seen.insert([item.frame.minX, item.frame.minY, item.frame.width].map { Int($0.rounded()) }).inserted
+        }
+    }
+
+    /// Apps with an icon right of the divider on its bar: the ones macOS 27 is told to keep showing.
+    static func shownBundleIDs(in items: [MenuBarItem], divider: CGRect) -> Set<String> {
+        Set(items.filter { abs($0.frame.midY - divider.midY) < rowTolerance && $0.frame.midX > divider.maxX }
+            .compactMap(\.bundleID))
+    }
+
     /// The chevron has to stay right of the divider, or hiding would push it off screen too.
     static func canHide(chevron: CGRect, divider: CGRect) -> Bool {
         chevron.midX > divider.midX

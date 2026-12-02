@@ -48,11 +48,23 @@ struct MenuBarItemActivator: Sendable {
 
     /// Returns at once; an open menu keeps the call busy until it times out or the menu closes.
     static func pressInBackground(_ element: AXUIElement) {
+        perform(kAXPressAction, on: element)
+    }
+
+    /// A secondary click shows the icon's menu where the icon offers one, and presses it otherwise.
+    private static func press(_ element: AXUIElement, button: CGMouseButton) {
+        var names: CFArray?
+        let actions = AXUIElementCopyActionNames(element, &names) == .success ? names as? [String] ?? [] : []
+        let action = button == .right && actions.contains(kAXShowMenuAction) ? kAXShowMenuAction : kAXPressAction
+        perform(action, on: element)
+    }
+
+    private static func perform(_ action: String, on element: AXUIElement) {
         let box = UncheckedElement(element: element)
         Task.detached {
-            let error = AXUIElementPerformAction(box.element, kAXPressAction as CFString)
+            let error = AXUIElementPerformAction(box.element, action as CFString)
             if error != .success, error != .cannotComplete {
-                logger.error("Pressing a menu bar item failed: \(error.rawValue, privacy: .public)")
+                logger.error("Menu bar action \(action, privacy: .public) failed: \(error.rawValue, privacy: .public)")
             }
         }
     }
@@ -68,9 +80,14 @@ struct MenuBarItemActivator: Sendable {
     }
 
     /// Clicks the icon where it is, hidden or not, without touching the pointer: Control Center hosts every
-    /// icon and passes a click on its window to the icon's app. False when that window is not found.
-    /// It drops right clicks, so a secondary click is sent as the ⌃-click apps treat alike.
+    /// icon and passes a click on its window to the icon's app. It drops right clicks, so a secondary click
+    /// is sent as the ⌃-click apps treat alike. macOS 27 draws the whole bar in one window, so there the
+    /// icon is pressed through Accessibility instead. False when the icon's window is not found.
     func click(_ item: MenuBarItem, button: CGMouseButton) async -> Bool {
+        guard MenuBarHostWindow.drawsEachIcon else {
+            Self.press(item.element, button: button)
+            return true
+        }
         guard let itemFrame = MenuBarItemScanner.frame(of: item.element),
               let window = MenuBarHostWindow.all().first(where: { $0.hosts(itemFrame) })
         else {
@@ -93,6 +110,11 @@ struct MenuBarItemActivator: Sendable {
             try? await Task.sleep(for: Self.clickDuration)
         }
         return true
+    }
+
+    /// True once every window opened since `before` is gone again.
+    func waitUntilClosed(_ item: MenuBarItem, notIn before: Set<CGWindowID>, timeout: Duration) async -> Bool {
+        await poll(for: timeout) { !Self.windows(of: item.pid).contains { !before.contains($0.id) } }
     }
 
     func waitForWindow(of item: MenuBarItem, notIn before: Set<CGWindowID>, timeout: Duration) async -> Bool {

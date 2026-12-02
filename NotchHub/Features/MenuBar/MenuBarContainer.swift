@@ -17,6 +17,8 @@ final class MenuBarContainer {
     private static let maxRevealTime: Duration = .milliseconds(400)
     private static let windowLayoutTime: Duration = .milliseconds(50)
     private static let lateWindowTimeout: Duration = .seconds(1)
+    /// Longest time an app shown for a click stays shown while its menu or window is open.
+    private static let allowedOpenTimeout: Duration = .seconds(120)
 
     var isEnabled: Bool {
         didSet {
@@ -59,6 +61,8 @@ final class MenuBarContainer {
     @ObservationIgnored private var anchor: Anchor?
     @ObservationIgnored private var installTask: Task<Void, Never>?
     @ObservationIgnored private var openTask: Task<Void, Never>?
+    /// macOS 27: pictures taken while the icons were on screen, as hidden icons have none of their own.
+    @ObservationIgnored private var barSnapshot = MenuBarIconCapture.BarSnapshot()
     @ObservationIgnored private var hiddenAt = ContinuousClock.now
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private let logger = Logger(subsystem: AppIdentity.logSubsystem, category: "MenuBar")
@@ -161,11 +165,18 @@ final class MenuBarContainer {
             await openRevealed(item, button: button, anchor: anchor)
         case .nothingOpened:
             // Not repeated: the click may have run an action or closed a window that was open. A menu
-            // that stays shut while its icon is hidden gets the icon on screen next time.
-            if await activator.hasMenu(item), await MenuBarMenuReader.read(item) == nil {
-                strategies[item.bundleID, button] = .reveal
-                await openRevealed(item, button: button, anchor: anchor)
+            // that stays shut while its icon is hidden gets the icon on screen next time. Pressed through
+            // Accessibility (macOS 27), a readable menu is copied instead.
+            guard await activator.hasMenu(item), !Task.isCancelled else { return }
+            if MenuBarHostWindow.drawsEachIcon {
+                guard await MenuBarMenuReader.read(item) == nil else { return }
+            } else if await showMenuCopy(of: item, anchor: anchor) {
+                strategies[item.bundleID, button] = .copyMenu
+                return
             }
+            guard !Task.isCancelled else { return }
+            strategies[item.bundleID, button] = .reveal
+            await openRevealed(item, button: button, anchor: anchor)
         }
     }
 
@@ -177,6 +188,9 @@ final class MenuBarContainer {
 
     /// Last resort: the icon is on screen for a moment and hidden again as soon as something opened.
     private func openRevealed(_ item: MenuBarItem, button: CGMouseButton, anchor: Anchor) async {
+        if !MenuBarHostWindow.drawsEachIcon, let bundleID = item.bundleID {
+            return await openAllowed(item, bundleID: bundleID, button: button, anchor: anchor)
+        }
         let before = activator.openWindows(of: item)
         divider?.reveal()
         let isOnScreen = await activator.waitUntilOnScreen(item, screens: Self.screenFrames())
@@ -194,6 +208,24 @@ final class MenuBarContainer {
         _ = await activator.settle(
             item, notIn: before, anchor: anchor.target, screen: anchor.bounds, timeout: Self.lateWindowTimeout
         )
+    }
+
+    /// macOS 27: only the icon's app is shown, and hidden again once what it opened has closed; hidden
+    /// earlier, the agent would take the menu away with the icon.
+    private func openAllowed(_ item: MenuBarItem, bundleID: String, button: CGMouseButton, anchor: Anchor) async {
+        let before = activator.openWindows(of: item)
+        divider?.allow(bundleID)
+        defer { divider?.endAllowing(bundleID) }
+        let isOnScreen = await activator.waitUntilOnScreen(item, screens: Self.screenFrames())
+        guard !Task.isCancelled else { return }
+        guard isOnScreen, await activator.click(item, button: button) else {
+            logger.error("A hidden icon could not be shown to be clicked")
+            return
+        }
+        _ = await activator.settle(
+            item, notIn: before, anchor: anchor.target, screen: anchor.bounds, timeout: Self.lateWindowTimeout
+        )
+        _ = await activator.waitUntilClosed(item, notIn: before, timeout: Self.allowedOpenTimeout)
     }
 
     // MARK: - Installing
@@ -219,6 +251,8 @@ final class MenuBarContainer {
             let position = MenuBarLayout.preferredPosition(systemItems: systemFrames, screens: Self.screenFrames())
             self.makeDivider(position: position)
             try? await Task.sleep(for: Self.layoutDelay)
+            guard !Task.isCancelled, self.shouldRun else { return }
+            await self.recordLayout()
             guard !Task.isCancelled, self.shouldRun else { return }
             if self.divider?.hide() == false {
                 self.logger.error("Divider is not left of the chevron; starting from the default place")
@@ -250,6 +284,7 @@ final class MenuBarContainer {
         divider = nil
         items = []
         icons = [:]
+        barSnapshot = MenuBarIconCapture.BarSnapshot()
         isArranging = false
     }
 
@@ -272,7 +307,10 @@ final class MenuBarContainer {
             showMenu()
         } else if isArranging {
             isArranging = false
-            hideIfIdle()
+            Task {
+                await recordLayout()
+                hideIfIdle()
+            }
         } else if panel?.isVisible == true {
             panel?.dismiss()
         } else {
@@ -344,23 +382,68 @@ final class MenuBarContainer {
         let settling = Self.layoutDelay - hiddenAt.duration(to: .now)
         if settling > .zero { try? await Task.sleep(for: settling) }
         let scanned = await scanner.scan(MenuBarItemScanner.runningApps())
-        guard let divider, divider.isHiding, let cocoaFrame = divider.dividerFrame else { return }
+        guard let divider, divider.isHiding else { return }
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let hidden = MenuBarLayout.hosted(
-            MenuBarLayout.hiddenItems(
-                in: scanned.filter { $0.pid != ownPID },
-                divider: Self.topLeftBased(cocoaFrame)
-            ),
-            by: MenuBarHostWindow.all()
-        )
+        let others = scanned.filter { $0.pid != ownPID }
+        let drawsEachIcon = MenuBarHostWindow.drawsEachIcon
+        let hidden: [MenuBarItem]
+        if drawsEachIcon {
+            guard let cocoaFrame = divider.dividerFrame else { return }
+            hidden = MenuBarLayout.hosted(
+                MenuBarLayout.hiddenItems(in: others, divider: Self.topLeftBased(cocoaFrame)),
+                by: MenuBarHostWindow.all()
+            )
+        } else {
+            hidden = restrictedItems(in: others, allowed: divider.allowedBundleIDs ?? [])
+        }
         // Pictures first, so the panel does not flash the apps' own icons.
         isCaptureAllowed = MenuBarIconCapture.isAllowed
-        if showsLiveIcons, panel != nil { icons = await capture.icons(for: hidden) }
+        if showsLiveIcons, panel != nil {
+            icons = drawsEachIcon ? await capture.icons(for: hidden) : snapshotIcons(for: hidden)
+        }
         items = hidden
         guard let panel, let anchor else { return }
         // The grid's size follows on the next layout pass.
         try? await Task.sleep(for: .milliseconds(30))
         panel.reposition(below: anchor.frame, on: anchor.screen)
+    }
+
+    /// macOS 27 only, while the icons are on screen: notes which apps stay right of the divider, keeps
+    /// the icons' pictures and notes the ones never drawn.
+    private func recordLayout() async {
+        guard !MenuBarHostWindow.drawsEachIcon else { return }
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let screens = Self.screenFrames()
+        let onScreen = await scanner.scan(MenuBarItemScanner.runningApps())
+            .filter { MenuBarLayout.isOnScreen($0.frame, screens: screens) }
+        if let divider, let cocoaFrame = divider.dividerFrame {
+            divider.allowedBundleIDs = MenuBarLayout.shownBundleIDs(in: onScreen, divider: Self.topLeftBased(cocoaFrame))
+                .union([AppIdentity.bundleID])
+        }
+        guard MenuBarIconCapture.isAllowed else { return }
+        let taken = await capture.barSnapshot(of: onScreen.filter { $0.pid != ownPID })
+        barSnapshot.icons.merge(taken.icons) { _, new in new }
+        barSnapshot.blank.subtract(taken.icons.keys)
+        barSnapshot.blank.formUnion(taken.blank)
+        taken.blank.forEach { barSnapshot.icons[$0] = nil }
+    }
+
+    /// macOS 27: icons of the apps not allowed to show, one per icon and in menu bar order.
+    private func restrictedItems(in items: [MenuBarItem], allowed: Set<String>) -> [MenuBarItem] {
+        let restricted = items.filter { item in
+            guard let bundleID = item.bundleID else { return false }
+            return !allowed.contains(bundleID) && !MenuBarRestriction.systemHostBundleIDs.contains(bundleID)
+        }
+        return MenuBarLayout.uniqueFrames(restricted.sorted { $0.frame.minX < $1.frame.minX })
+            .filter { !barSnapshot.blank.contains($0.id) }
+    }
+
+    /// A picture keeps the text an icon showed then, so icons with text ("● 3") show it live instead.
+    private func snapshotIcons(for items: [MenuBarItem]) -> [String: MenuBarIconCapture.Icon] {
+        items.reduce(into: [:]) { icons, item in
+            guard item.value == nil else { return }
+            icons[item.id] = barSnapshot.icons[item.id]
+        }
     }
 
     // MARK: - Coordinates

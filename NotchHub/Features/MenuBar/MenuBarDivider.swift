@@ -12,14 +12,20 @@ final class MenuBarDivider {
     private static let fallbackPosition: CGFloat = 250
 
     private let defaults: UserDefaults
+    /// macOS 27 only: hides icons through the menu bar agent, as a long divider no longer pushes them away.
+    private let restriction: MenuBarRestriction?
     private let chevron: NSStatusItem
     private let divider: NSStatusItem
 
     var onClick: ((NSEvent) -> Void)?
+    /// macOS 27 only: apps whose icons stay in the menu bar while hiding, as last arranged by the user.
+    var allowedBundleIDs: Set<String>?
+    private var temporarilyAllowed: String?
 
     /// `position` is the distance from the right screen edge on first use; the user can ⌘-drag afterwards.
     init(position: CGFloat?, defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        restriction = MenuBarRestriction.isRequired ? MenuBarRestriction() : nil
         let base = position ?? Self.fallbackPosition
         Self.setPositionIfMissing(base, for: Self.chevronName, in: defaults)
         Self.setPositionIfMissing(base + 1, for: Self.dividerName, in: defaults)
@@ -30,7 +36,7 @@ final class MenuBarDivider {
         configure()
     }
 
-    var isHiding: Bool { divider.length == Self.hiddenLength }
+    var isHiding: Bool { restriction?.isRestricting ?? (divider.length == Self.hiddenLength) }
 
     /// Cocoa screen coordinates.
     var chevronFrame: CGRect? { chevron.button?.window?.frame }
@@ -43,16 +49,44 @@ final class MenuBarDivider {
         guard let chevronFrame, let dividerFrame,
               MenuBarLayout.canHide(chevron: chevronFrame, divider: dividerFrame)
         else { return false }
-        divider.length = Self.hiddenLength
+        guard let restriction else {
+            divider.length = Self.hiddenLength
+            return true
+        }
+        // Without a layout there is nothing known to keep, and hiding everything would hide too much.
+        guard restriction.isAvailable, let allowedBundleIDs else { return true }
+        temporarilyAllowed = nil
+        restriction.restrict(allowing: allowedBundleIDs)
+        divider.isVisible = false
         return true
     }
 
     func reveal() {
+        if let restriction {
+            temporarilyAllowed = nil
+            restriction.release()
+            divider.isVisible = true
+        }
         divider.length = Self.visibleLength
+    }
+
+    /// macOS 27: shows one hidden app's icons while hiding, so the icon can be clicked.
+    func allow(_ bundleID: String) {
+        guard let restriction, restriction.isRestricting, let allowedBundleIDs else { return }
+        temporarilyAllowed = bundleID
+        restriction.restrict(allowing: allowedBundleIDs.union([bundleID]))
+    }
+
+    /// Hides the app `allow` showed again, unless another one was shown since.
+    func endAllowing(_ bundleID: String) {
+        guard let restriction, restriction.isRestricting, temporarilyAllowed == bundleID, let allowedBundleIDs else { return }
+        temporarilyAllowed = nil
+        restriction.restrict(allowing: allowedBundleIDs)
     }
 
     /// Removing a status item also forgets where the user put it, so the positions are put back.
     func remove() {
+        restriction?.release()
         let saved = [Self.chevronName, Self.dividerName].map { ($0, defaults.object(forKey: Self.positionKey($0))) }
         NSStatusBar.system.removeStatusItem(divider)
         NSStatusBar.system.removeStatusItem(chevron)
