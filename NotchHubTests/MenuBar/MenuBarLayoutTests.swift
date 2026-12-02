@@ -52,6 +52,23 @@ struct MenuBarLayoutTests {
         #expect(hosted.map(\.id) == ["real", "next"])
     }
 
+    @Test func withoutIconWindowsEachFrameIsListedOnce() {
+        let items = [item("real", x: -5855), item("twin", x: -5855.3), item("next", x: -5817)]
+        #expect(MenuBarLayout.uniqueFrames(items).map(\.id) == ["real", "next"])
+    }
+
+    @Test func appsRightOfTheDividerStayShown() {
+        func app(_ bundleID: String, x: CGFloat, y: CGFloat = 252) -> MenuBarItem {
+            MenuBarItem(
+                id: bundleID, pid: 1, bundleID: bundleID, name: bundleID, value: nil, identifier: nil,
+                frame: CGRect(x: x, y: y, width: 24, height: 24), element: AXUIElementCreateSystemWide()
+            )
+        }
+        let divider = CGRect(x: -500, y: 249, width: 12, height: 30)
+        let items = [app("left", x: -560), app("right", x: -460), app("other bar", x: -460, y: 2)]
+        #expect(MenuBarLayout.shownBundleIDs(in: items, divider: divider) == ["right"])
+    }
+
     @Test func onlyControlCentersOwnIconsCountAsSystem() {
         #expect(MenuBarItem.isSystemIdentifier("com.apple.menuextra.wifi"))
         #expect(!MenuBarItem.isSystemIdentifier(nil))
