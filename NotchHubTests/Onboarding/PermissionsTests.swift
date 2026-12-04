@@ -1,3 +1,4 @@
+import CoreLocation
 import AVFoundation
 import EventKit
 import Foundation
@@ -88,7 +89,19 @@ struct PermissionStatusMappingTests {
         #expect(AppPermission.notifications.settingsURL(bundleID: "example.app")?.absoluteString.hasSuffix("id=example.app") == true)
     }
 
+    @Test func screenRecordingAndLocationMapping() {
+        #expect(PermissionStatusMapping.screenRecording(isAllowed: true) == .granted)
+        #expect(PermissionStatusMapping.screenRecording(isAllowed: false) == .notDetermined)
+        #expect(PermissionStatusMapping.displayed(.notDetermined, for: .screenRecording, wasRequested: true) == .denied)
+        #expect(PermissionStatusMapping.location(.authorizedAlways) == .granted)
+        #expect(PermissionStatusMapping.location(.notDetermined) == .notDetermined)
+        #expect(PermissionStatusMapping.location(.denied) == .denied)
+        #expect(PermissionStatusMapping.location(.restricted) == .denied)
+    }
+
     @Test func optionalFlags() {
+        #expect(AppPermission.screenRecording.isOptional)
+        #expect(AppPermission.location.isOptional)
         #expect(!AppPermission.calendar.isOptional)
         #expect(AppPermission.camera.isOptional)
         #expect(AppPermission.accessibility.isOptional)
