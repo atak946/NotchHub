@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreLocation
 import CoreServices
 import EventKit
 import UserNotifications
@@ -41,6 +42,19 @@ enum PermissionStatusMapping {
 
     static func accessibility(isTrusted: Bool) -> PermissionStatus {
         isTrusted ? .granted : .notDetermined
+    }
+
+    static func screenRecording(isAllowed: Bool) -> PermissionStatus {
+        isAllowed ? .granted : .notDetermined
+    }
+
+    static func location(_ status: CLAuthorizationStatus) -> PermissionStatus {
+        switch status {
+        case .authorizedAlways, .authorizedWhenInUse: .granted
+        case .notDetermined: .notDetermined
+        case .denied, .restricted: .denied
+        @unknown default: .denied
+        }
     }
 
     /// `nil` when the target app is not running (or the result is unexpected) and tells us nothing.

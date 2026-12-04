@@ -3,7 +3,7 @@ import Foundation
 /// Decides whether the first-run wizard should appear on launch.
 enum OnboardingPolicy {
     /// Bump when the wizard gains content every existing user should see once.
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     /// `nil` means the wizard was never completed (first launch or a pre-1.4 install).
     static func shouldShow(storedVersion: Int?, currentVersion: Int = currentVersion) -> Bool {

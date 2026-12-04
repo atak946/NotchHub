@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreLocation
 import CoreServices
 import EventKit
 import OSLog
@@ -28,6 +29,8 @@ final class SystemPermissionChecker: PermissionChecking {
 
     private let accessibility: any AccessibilityTrustChecking
     private let defaults: UserDefaults
+    /// Kept alive so the location prompt stays up until the user answers.
+    private lazy var locationManager = CLLocationManager()
     private let logger = Logger(subsystem: AppIdentity.logSubsystem, category: "Onboarding")
 
     init(accessibility: any AccessibilityTrustChecking = SystemAccessibilityTrust(), defaults: UserDefaults = .standard) {
@@ -48,6 +51,10 @@ final class SystemPermissionChecker: PermissionChecking {
             return PermissionStatusMapping.notifications(settings.authorizationStatus)
         case .camera:
             return PermissionStatusMapping.camera(AVCaptureDevice.authorizationStatus(for: .video))
+        case .screenRecording:
+            return PermissionStatusMapping.screenRecording(isAllowed: MenuBarIconCapture.isAllowed)
+        case .location:
+            return PermissionStatusMapping.location(locationManager.authorizationStatus)
         }
     }
 
@@ -59,6 +66,8 @@ final class SystemPermissionChecker: PermissionChecking {
         case .automation: await requestAutomation()
         case .notifications: await requestNotifications()
         case .camera: await requestCamera()
+        case .screenRecording: MenuBarIconCapture.requestAccess()
+        case .location: locationManager.requestWhenInUseAuthorization()
         }
     }
 

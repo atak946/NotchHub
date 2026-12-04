@@ -33,15 +33,9 @@ final class MenuBarRestriction {
     private var pending: AssessmentModeAssertion?
     private let logger = Logger(subsystem: AppIdentity.logSubsystem, category: "MenuBar")
 
-    /// The agent ignores apps outside /Applications (~/Applications too), so hiding would take the chevron away too.
-    private static var isInApplications: Bool {
-        let path = Bundle.main.bundleURL.resolvingSymlinksInPath().path
-        let folders = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask)
-        return folders.contains { path.hasPrefix($0.resolvingSymlinksInPath().path + "/") }
-    }
-
     init() {
-        guard Self.isInApplications else {
+        // The agent ignores apps outside /Applications, so hiding would take the chevron away too.
+        guard AppIdentity.isInApplicationsFolder else {
             logger.error("Menu bar icons are only hidden when NotchHub runs from the Applications folder")
             classes = nil
             return

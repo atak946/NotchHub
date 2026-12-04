@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct OnboardingPermissionsStep: View {
@@ -9,19 +10,58 @@ struct OnboardingPermissionsStep: View {
                 title: "İzinler",
                 subtitle: "Yalnızca kullandığın özellikler için izin ver. Durum canlı güncellenir."
             )
-            VStack(spacing: OnboardingStyle.rowSpacing) {
-                ForEach(AppPermission.allCases) { permission in
-                    PermissionRow(
-                        permission: permission,
-                        status: permissions.status(of: permission),
-                        isBusy: permissions.inFlight.contains(permission),
-                        onRequest: { Task { await permissions.request(permission) } },
-                        onOpenSettings: { permissions.openSettings(for: permission) }
-                    )
+            ScrollView {
+                VStack(spacing: OnboardingStyle.rowSpacing) {
+                    if MenuBarRestriction.isRequired, !AppIdentity.isInApplicationsFolder {
+                        ApplicationsFolderNotice()
+                    }
+                    ForEach(AppPermission.allCases) { permission in
+                        PermissionRow(
+                            permission: permission,
+                            status: permissions.status(of: permission),
+                            isBusy: permissions.inFlight.contains(permission),
+                            onRequest: { Task { await permissions.request(permission) } },
+                            onOpenSettings: { permissions.openSettings(for: permission) }
+                        )
+                    }
                 }
             }
-            Spacer(minLength: 0)
+            .scrollIndicators(.automatic)
         }
+    }
+}
+
+/// macOS 27 hides menu bar icons only for apps in the Applications folder.
+private struct ApplicationsFolderNotice: View {
+    var body: some View {
+        OnboardingCard {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(OnboardingStyle.denied)
+                    .frame(width: 30, height: 30)
+                    .background(OnboardingStyle.denied.opacity(0.12), in: .rect(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("NotchHub'ı Uygulamalar klasörüne taşı")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text("Menü çubuğu kutusu simgeleri yalnızca oradan çalışınca gizleyebilir.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(OnboardingStyle.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button("Finder'da göster", action: revealInFinder)
+                    .buttonStyle(OnboardingSecondaryButtonStyle())
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func revealInFinder() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        let applications = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask)
+        applications.first.map { NSWorkspace.shared.open($0) }
     }
 }
 

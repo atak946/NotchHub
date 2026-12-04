@@ -11454,6 +11454,76 @@
           }
         }
       }
+    },
+    "Ekran Kaydı": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Recording"
+          }
+        }
+      }
+    },
+    "Menü çubuğu kutusu, bildirim yansıtma, okunmamış sayıları": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu bar box, notification mirroring, unread counts"
+          }
+        }
+      }
+    },
+    "Gizli menü çubuğu simgelerinin gerçek görünümü": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden menu bar icons as they really look"
+          }
+        }
+      }
+    },
+    "Bulunduğun yerin hava durumu, Wi‑Fi adı": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather where you are, Wi‑Fi name"
+          }
+        }
+      }
+    },
+    "NotchHub'ı Uygulamalar klasörüne taşı": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move NotchHub to the Applications folder"
+          }
+        }
+      }
+    },
+    "Menü çubuğu kutusu simgeleri yalnızca oradan çalışınca gizleyebilir.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The menu bar box can only hide icons when NotchHub runs from there."
+          }
+        }
+      }
+    },
+    "Finder'da göster": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

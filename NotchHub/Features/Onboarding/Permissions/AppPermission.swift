@@ -4,9 +4,11 @@ import Foundation
 enum AppPermission: String, CaseIterable, Identifiable, Sendable {
     case calendar
     case accessibility
+    case screenRecording
     case automation
     case notifications
     case camera
+    case location
 
     private static let privacyPane = "x-apple.systempreferences:com.apple.preference.security?"
 
@@ -19,16 +21,20 @@ enum AppPermission: String, CaseIterable, Identifiable, Sendable {
         case .automation: String(localized: "Otomasyon")
         case .notifications: String(localized: "Bildirimler")
         case .camera: String(localized: "Kamera")
+        case .screenRecording: String(localized: "Ekran Kaydı")
+        case .location: String(localized: "Konum")
         }
     }
 
     var detail: String {
         switch self {
         case .calendar: String(localized: "Sıradaki toplantı ve hatırlatmalar")
-        case .accessibility: String(localized: "Bildirim yansıtma, okunmamış sayıları, zaman takibi")
+        case .accessibility: String(localized: "Menü çubuğu kutusu, bildirim yansıtma, okunmamış sayıları")
         case .automation: String(localized: "Spotify ve Music kontrolü")
         case .notifications: String(localized: "Zamanlayıcı bitince haber ver")
         case .camera: String(localized: "Toplantı öncesi ayna")
+        case .screenRecording: String(localized: "Gizli menü çubuğu simgelerinin gerçek görünümü")
+        case .location: String(localized: "Bulunduğun yerin hava durumu, Wi‑Fi adı")
         }
     }
 
@@ -39,6 +45,8 @@ enum AppPermission: String, CaseIterable, Identifiable, Sendable {
         case .automation: "music.note"
         case .notifications: "bell.badge"
         case .camera: "camera"
+        case .screenRecording: "rectangle.dashed.badge.record"
+        case .location: "location"
         }
     }
 
@@ -46,13 +54,13 @@ enum AppPermission: String, CaseIterable, Identifiable, Sendable {
     var isOptional: Bool {
         switch self {
         case .calendar, .automation: false
-        case .accessibility, .notifications, .camera: true
+        case .accessibility, .notifications, .camera, .screenRecording, .location: true
         }
     }
 
-    /// Accessibility trust has no "denied" state; a refusal looks exactly like "not asked yet".
+    /// Accessibility and Screen Recording have no "denied" state; a refusal looks exactly like "not asked yet".
     var reportsDenialAsNotDetermined: Bool {
-        self == .accessibility
+        self == .accessibility || self == .screenRecording
     }
 
     /// The System Settings pane that holds this permission's switch.
@@ -62,6 +70,8 @@ enum AppPermission: String, CaseIterable, Identifiable, Sendable {
         case .accessibility: URL(string: Self.privacyPane + "Privacy_Accessibility")
         case .automation: URL(string: Self.privacyPane + "Privacy_Automation")
         case .camera: URL(string: Self.privacyPane + "Privacy_Camera")
+        case .screenRecording: URL(string: Self.privacyPane + "Privacy_ScreenCapture")
+        case .location: URL(string: Self.privacyPane + "Privacy_LocationServices")
         case .notifications: URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(bundleID)")
         }
     }
