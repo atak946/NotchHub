@@ -398,6 +398,7 @@ final class MenuBarContainer {
         } else {
             hidden = restrictedItems(in: others, allowed: divider.allowedBundleIDs ?? [])
         }
+        logScan(others, hidden: hidden, allowed: divider.allowedBundleIDs)
         // Pictures first, so the panel does not flash the apps' own icons.
         isCaptureAllowed = MenuBarIconCapture.isAllowed
         if showsLiveIcons, panel != nil {
@@ -422,8 +423,12 @@ final class MenuBarContainer {
             divider.allowedBundleIDs = MenuBarLayout.shownBundleIDs(in: onScreen, divider: Self.topLeftBased(cocoaFrame))
                 .union([AppIdentity.bundleID])
         }
-        guard MenuBarIconCapture.isAllowed else { return }
+        guard MenuBarIconCapture.isAllowed else {
+            logger.debug("Bar snapshot skipped: no Screen Recording access")
+            return
+        }
         let taken = await capture.barSnapshot(of: onScreen.filter { $0.pid != ownPID })
+        logger.debug("Bar snapshot: \(taken.icons.count, privacy: .public) pictures, \(taken.blank.count, privacy: .public) blank, \(MenuBarHostWindow.bars().count, privacy: .public) bars")
         // The bar draws nothing under the notch: icons there are real, only out of sight.
         let notches = Self.notchFrames()
         let blank = taken.blank.filter { id in
@@ -439,11 +444,28 @@ final class MenuBarContainer {
     /// macOS 27: icons of the apps not allowed to show, one per icon and in menu bar order.
     private func restrictedItems(in items: [MenuBarItem], allowed: Set<String>) -> [MenuBarItem] {
         let restricted = items.filter { item in
-            guard let bundleID = item.bundleID else { return false }
+            // The agent allows apps by bundle id only, so a bare executable's icon is always hidden.
+            guard let bundleID = item.bundleID else { return true }
             return !allowed.contains(bundleID) && !MenuBarRestriction.systemHostBundleIDs.contains(bundleID)
         }
         return MenuBarLayout.uniqueFrames(restricted.sorted { $0.frame.minX < $1.frame.minX })
             .filter { !barSnapshot.blank.contains($0.id) }
+    }
+
+    /// Debug level: read with `log show --debug --predicate 'category == "MenuBar"'`. Only bundle ids and
+    /// frames are logged, never titles.
+    private func logScan(_ scanned: [MenuBarItem], hidden: [MenuBarItem], allowed: Set<String>?) {
+        let hiddenIDs = Set(hidden.map(\.id))
+        for item in scanned {
+            let state = hiddenIDs.contains(item.id) ? "listed"
+                : allowed?.contains(item.bundleID ?? "") == true ? "allowed"
+                : barSnapshot.blank.contains(item.id) ? "blank" : "dropped"
+            logger.debug("""
+                Scan \(item.id, privacy: .public) \(item.bundleID ?? "nil", privacy: .public) \
+                \(String(describing: item.frame), privacy: .public) \(state, privacy: .public) \
+                picture: \(self.barSnapshot.icons[item.id] != nil, privacy: .public)
+                """)
+        }
     }
 
     /// A picture keeps the text an icon showed then, so icons with text ("● 3") show it live instead.

@@ -32,7 +32,9 @@ struct MenuBarHostWindow: Sendable {
 
     /// macOS 27 only: the windows of `MenuBarAgent` that draw every icon of one display's menu bar.
     static func bars() -> [MenuBarHostWindow] {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        // From macOS 27.2 the agent's bar is composited by the window server and not marked on screen,
+        // so every window is listed; the agent keeps one bar per display.
+        let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap { info in
             guard info[kCGWindowLayer as String] as? Int == barLayer,
                   let id = info[kCGWindowNumber as String] as? CGWindowID,
@@ -40,7 +42,7 @@ struct MenuBarHostWindow: Sendable {
                   // Owner names are hidden without Screen Recording access; the bundle identifier is not.
                   NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == barAgentBundleID,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-                  let frame = CGRect(dictionaryRepresentation: bounds)
+                  let frame = CGRect(dictionaryRepresentation: bounds), !frame.isEmpty
             else { return nil }
             return MenuBarHostWindow(id: id, ownerPID: pid, frame: frame, name: nil)
         }
