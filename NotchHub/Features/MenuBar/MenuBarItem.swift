@@ -81,6 +81,11 @@ enum MenuBarLayout {
             .compactMap(\.bundleID))
     }
 
+    /// True when the item sits even partly under a notch, where the bar draws nothing.
+    static func overlapsNotch(_ frame: CGRect, notches: [CGRect]) -> Bool {
+        notches.contains { $0.intersects(frame) }
+    }
+
     /// The chevron has to stay right of the divider, or hiding would push it off screen too.
     static func canHide(chevron: CGRect, divider: CGRect) -> Bool {
         chevron.midX > divider.midX

@@ -6,6 +6,8 @@ import AppKit
 final class MenuBarDivider {
     private static let chevronName = "NotchHubMenuBarChevron"
     private static let dividerName = "NotchHubMenuBarDivider"
+    /// AppKit drops a status item's saved position when it is made invisible; this keeps a copy.
+    private static let savedDividerPositionKey = "MenuBarDivider.savedPosition"
     private static let hiddenLength: CGFloat = 10_000
     private static let visibleLength: CGFloat = 12
     /// Used when the system icons' place is unknown.
@@ -27,6 +29,9 @@ final class MenuBarDivider {
         self.defaults = defaults
         restriction = MenuBarRestriction.isRequired ? MenuBarRestriction() : nil
         let base = position ?? Self.fallbackPosition
+        Self.restoreSavedDividerPosition(in: defaults)
+        // A divider hidden when the app quit would otherwise come back invisible, with no frame to hide by.
+        defaults.removeObject(forKey: Self.visibilityKey(Self.dividerName))
         Self.setPositionIfMissing(base, for: Self.chevronName, in: defaults)
         Self.setPositionIfMissing(base + 1, for: Self.dividerName, in: defaults)
         chevron = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -57,7 +62,7 @@ final class MenuBarDivider {
         guard restriction.isAvailable, let allowedBundleIDs else { return true }
         temporarilyAllowed = nil
         restriction.restrict(allowing: allowedBundleIDs)
-        divider.isVisible = false
+        setDividerVisible(false)
         return true
     }
 
@@ -65,7 +70,7 @@ final class MenuBarDivider {
         if let restriction {
             temporarilyAllowed = nil
             restriction.release()
-            divider.isVisible = true
+            setDividerVisible(true)
         }
         divider.length = Self.visibleLength
     }
@@ -87,6 +92,7 @@ final class MenuBarDivider {
     /// Removing a status item also forgets where the user put it, so the positions are put back.
     func remove() {
         restriction?.release()
+        Self.restoreSavedDividerPosition(in: defaults)
         let saved = [Self.chevronName, Self.dividerName].map { ($0, defaults.object(forKey: Self.positionKey($0))) }
         NSStatusBar.system.removeStatusItem(divider)
         NSStatusBar.system.removeStatusItem(chevron)
@@ -98,6 +104,7 @@ final class MenuBarDivider {
     /// Forgets positions that ended up in the wrong order; the next instance starts from the default place.
     static func resetPositions(in defaults: UserDefaults = .standard) {
         [chevronName, dividerName].forEach { defaults.removeObject(forKey: positionKey($0)) }
+        defaults.removeObject(forKey: savedDividerPositionKey)
     }
 
     // MARK: - Private
@@ -116,6 +123,25 @@ final class MenuBarDivider {
         divider.button?.setAccessibilityLabel(String(localized: "Gizli simgeler ayracı"))
     }
 
+    /// Hiding the divider makes AppKit forget where the user put it, so it would come back elsewhere and
+    /// change which icons are hidden. The position is kept aside and written back before it shows again.
+    private func setDividerVisible(_ isVisible: Bool) {
+        guard divider.isVisible != isVisible else { return }
+        let key = Self.positionKey(Self.dividerName)
+        if isVisible {
+            Self.restoreSavedDividerPosition(in: defaults)
+        } else if let position = defaults.object(forKey: key) {
+            defaults.set(position, forKey: Self.savedDividerPositionKey)
+        }
+        divider.isVisible = isVisible
+        if isVisible { defaults.removeObject(forKey: Self.savedDividerPositionKey) }
+    }
+
+    private static func restoreSavedDividerPosition(in defaults: UserDefaults) {
+        guard let saved = defaults.object(forKey: savedDividerPositionKey) else { return }
+        defaults.set(saved, forKey: positionKey(dividerName))
+    }
+
     @objc private func didClick() {
         guard let event = NSApp.currentEvent else { return }
         onClick?(event)
@@ -123,6 +149,10 @@ final class MenuBarDivider {
 
     private static func positionKey(_ name: String) -> String {
         "NSStatusItem Preferred Position \(name)"
+    }
+
+    private static func visibilityKey(_ name: String) -> String {
+        "NSStatusItem VisibleCC \(name)"
     }
 
     private static func setPositionIfMissing(_ position: CGFloat, for name: String, in defaults: UserDefaults) {

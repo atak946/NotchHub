@@ -310,6 +310,8 @@ final class MenuBarContainer {
             Task {
                 await recordLayout()
                 hideIfIdle()
+                // The box opened next shows the new arrangement instead of the one before it.
+                await refreshItems()
             }
         } else if panel?.isVisible == true {
             panel?.dismiss()
@@ -422,10 +424,16 @@ final class MenuBarContainer {
         }
         guard MenuBarIconCapture.isAllowed else { return }
         let taken = await capture.barSnapshot(of: onScreen.filter { $0.pid != ownPID })
+        // The bar draws nothing under the notch: icons there are real, only out of sight.
+        let notches = Self.notchFrames()
+        let blank = taken.blank.filter { id in
+            !onScreen.contains { $0.id == id && MenuBarLayout.overlapsNotch($0.frame, notches: notches) }
+        }
         barSnapshot.icons.merge(taken.icons) { _, new in new }
         barSnapshot.blank.subtract(taken.icons.keys)
-        barSnapshot.blank.formUnion(taken.blank)
-        taken.blank.forEach { barSnapshot.icons[$0] = nil }
+        barSnapshot.blank.subtract(taken.blank)
+        barSnapshot.blank.formUnion(blank)
+        blank.forEach { barSnapshot.icons[$0] = nil }
     }
 
     /// macOS 27: icons of the apps not allowed to show, one per icon and in menu bar order.
@@ -466,5 +474,18 @@ final class MenuBarContainer {
 
     private static func screenFrames() -> [CGRect] {
         NSScreen.screens.map { topLeftBased($0.frame) }
+    }
+
+    /// The camera housing of each notched screen, top-left based, as tall as the menu bar.
+    private static func notchFrames() -> [CGRect] {
+        NSScreen.screens.compactMap { screen in
+            // Only the widths are used: they do not depend on which space the areas are given in.
+            guard let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return nil }
+            let width = screen.frame.width - left.width - right.width
+            guard width > 0 else { return nil }
+            let height = max(left.height, right.height)
+            let notch = CGRect(x: screen.frame.minX + left.width, y: screen.frame.maxY - height, width: width, height: height)
+            return topLeftBased(notch)
+        }
     }
 }
