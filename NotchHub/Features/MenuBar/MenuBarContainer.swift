@@ -125,11 +125,11 @@ final class MenuBarContainer {
         // Apps that keep a menu on their icon show it on a right click, whatever a left click does.
         if button == .right, await showMenuCopy(of: item, anchor: anchor) { return }
         guard !Task.isCancelled else { return }
-        switch strategies[item.bundleID, button] {
+        switch strategies[Self.strategyKey(of: item), button] {
         case .copyMenu:
             if await showMenuCopy(of: item, anchor: anchor) { return }
             guard !Task.isCancelled else { return }
-            strategies[item.bundleID, button] = .reveal
+            strategies[Self.strategyKey(of: item), button] = .reveal
             await openRevealed(item, button: button, anchor: anchor)
         case .reveal:
             await openRevealed(item, button: button, anchor: anchor)
@@ -153,31 +153,46 @@ final class MenuBarContainer {
             await activator.cancelMenu(of: item, notIn: before)
             guard !Task.isCancelled else { return }
             if await showMenuCopy(of: item, anchor: anchor) {
-                strategies[item.bundleID, button] = .copyMenu
+                strategies[Self.strategyKey(of: item), button] = .copyMenu
                 return
             }
-            strategies[item.bundleID, button] = .reveal
+            strategies[Self.strategyKey(of: item), button] = .reveal
             await openRevealed(item, button: button, anchor: anchor)
         case .stuck:
-            strategies[item.bundleID, button] = .reveal
+            strategies[Self.strategyKey(of: item), button] = .reveal
             await activator.cancelMenu(of: item, notIn: before)
             guard !Task.isCancelled else { return }
             await openRevealed(item, button: button, anchor: anchor)
         case .nothingOpened:
-            // Not repeated: the click may have run an action or closed a window that was open. A menu
-            // that stays shut while its icon is hidden gets the icon on screen next time. Pressed through
-            // Accessibility (macOS 27), a readable menu is copied instead.
-            guard await activator.hasMenu(item), !Task.isCancelled else { return }
-            if MenuBarHostWindow.drawsEachIcon {
+            // Not repeated up to macOS 26: the click may have run an action or closed a window that was
+            // open. A menu that stays shut while its icon is hidden gets the icon on screen next time.
+            // macOS 27 presses through Accessibility instead: a readable menu is copied, and apps with
+            // their own status item view, which ignore the press, get the icon on screen and a real click.
+            let isPressed = !MenuBarHostWindow.drawsEachIcon
+            let hasMenu = await activator.hasMenu(item)
+            guard isPressed || hasMenu, !Task.isCancelled else { return }
+            if !isPressed {
                 guard await MenuBarMenuReader.read(item) == nil else { return }
-            } else if await showMenuCopy(of: item, anchor: anchor) {
-                strategies[item.bundleID, button] = .copyMenu
+            } else if hasMenu, await showMenuCopy(of: item, anchor: anchor) {
+                strategies[Self.strategyKey(of: item), button] = .copyMenu
                 return
             }
             guard !Task.isCancelled else { return }
-            strategies[item.bundleID, button] = .reveal
+            strategies[Self.strategyKey(of: item), button] = .reveal
             await openRevealed(item, button: button, anchor: anchor)
         }
+    }
+
+    /// macOS 27 draws the bar in one window, so an icon brought on screen gets a real click there.
+    private func clickOnScreen(_ item: MenuBarItem, button: CGMouseButton) async -> Bool {
+        MenuBarHostWindow.drawsEachIcon
+            ? await activator.click(item, button: button)
+            : await activator.pointerClick(item, button: button)
+    }
+
+    /// Apps without a bundle (a bare executable) are remembered by their executable's path.
+    private static func strategyKey(of item: MenuBarItem) -> String? {
+        item.bundleID ?? NSRunningApplication(processIdentifier: item.pid)?.executableURL?.path
     }
 
     private func showMenuCopy(of item: MenuBarItem, anchor: Anchor) async -> Bool {
@@ -195,7 +210,7 @@ final class MenuBarContainer {
         divider?.reveal()
         let isOnScreen = await activator.waitUntilOnScreen(item, screens: Self.screenFrames())
         guard !Task.isCancelled else { return }
-        guard isOnScreen, await activator.click(item, button: button) else {
+        guard isOnScreen, await clickOnScreen(item, button: button) else {
             logger.error("A hidden icon could not be clicked on screen")
             hideIfIdle()
             return
@@ -218,7 +233,7 @@ final class MenuBarContainer {
         defer { divider?.endAllowing(bundleID) }
         let isOnScreen = await activator.waitUntilOnScreen(item, screens: Self.screenFrames())
         guard !Task.isCancelled else { return }
-        guard isOnScreen, await activator.click(item, button: button) else {
+        guard isOnScreen, await clickOnScreen(item, button: button) else {
             logger.error("A hidden icon could not be shown to be clicked")
             return
         }

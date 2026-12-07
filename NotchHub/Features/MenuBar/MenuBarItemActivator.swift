@@ -112,6 +112,29 @@ struct MenuBarItemActivator: Sendable {
         return true
     }
 
+    /// macOS 27, with the icon on screen: a real click where the icon is drawn, for apps that only answer
+    /// the mouse (custom status item views ignore an Accessibility press). The pointer is put back after.
+    func pointerClick(_ item: MenuBarItem, button: CGMouseButton) async -> Bool {
+        guard let frame = MenuBarItemScanner.frame(of: item.element) else {
+            Self.logger.error("An icon on screen has no frame to click")
+            return false
+        }
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        let original = CGEvent(source: nil)?.location
+        let source = CGEventSource(stateID: .hidSystemState)
+        let types: [CGEventType] = button == .right ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
+        for type in types {
+            guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button)
+            else { return false }
+            event.setIntegerValueField(.mouseEventClickState, value: 1)
+            event.post(tap: .cghidEventTap)
+            // Never leave the button down, even when cancelled in between.
+            try? await Task.sleep(for: Self.clickDuration)
+        }
+        if let original { CGWarpMouseCursorPosition(original) }
+        return true
+    }
+
     /// True once every window opened since `before` is gone again.
     func waitUntilClosed(_ item: MenuBarItem, notIn before: Set<CGWindowID>, timeout: Duration) async -> Bool {
         await poll(for: timeout) { !Self.windows(of: item.pid).contains { !before.contains($0.id) } }
