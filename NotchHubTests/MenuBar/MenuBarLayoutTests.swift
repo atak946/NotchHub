@@ -37,6 +37,14 @@ struct MenuBarLayoutTests {
         #expect(!MenuBarLayout.isOnScreen(.zero, screens: screens))
     }
 
+    @Test func itemsUnderTheNotchAreDetected() {
+        let notches = [CGRect(x: 840, y: 0, width: 376, height: 37)]
+        #expect(MenuBarLayout.overlapsNotch(CGRect(x: 900, y: 6, width: 24, height: 24), notches: notches))
+        #expect(MenuBarLayout.overlapsNotch(CGRect(x: 1200, y: 6, width: 24, height: 24), notches: notches))
+        #expect(!MenuBarLayout.overlapsNotch(CGRect(x: 1300, y: 6, width: 24, height: 24), notches: notches))
+        #expect(!MenuBarLayout.overlapsNotch(CGRect(x: 900, y: 6, width: 24, height: 24), notches: []))
+    }
+
     @Test func newItemsGoLeftOfTheSystemIcons() {
         let system = [CGRect(x: -126, y: 253, width: 118, height: 22), CGRect(x: -238, y: 253, width: 16, height: 22)]
         #expect(MenuBarLayout.preferredPosition(systemItems: system, screens: screens) == 238)
