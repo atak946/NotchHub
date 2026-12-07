@@ -31,6 +31,13 @@ struct MenuBarItemActivator: Sendable {
 
     private static let logger = Logger(subsystem: AppIdentity.logSubsystem, category: "MenuBar")
 
+    /// Icons drawn by their own view (tray libraries) offer no press; only a real click opens them.
+    func canPress(_ item: MenuBarItem) -> Bool {
+        var names: CFArray?
+        guard AXUIElementCopyActionNames(item.element, &names) == .success, let actions = names as? [String] else { return true }
+        return actions.contains(kAXPressAction)
+    }
+
     func hasMenu(_ item: MenuBarItem) async -> Bool {
         !Self.menus(of: item).isEmpty
     }

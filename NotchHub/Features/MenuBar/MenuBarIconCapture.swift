@@ -18,6 +18,14 @@ struct MenuBarIconCapture: Sendable {
         let image: CGImage
         /// Size in the menu bar, in points.
         let size: CGSize
+
+        /// Same pixels, as when the bar drew it the same way twice.
+        func looksLike(_ other: Icon) -> Bool {
+            guard image.width == other.image.width, image.height == other.image.height,
+                  let data = image.dataProvider?.data, let otherData = other.image.dataProvider?.data
+            else { return false }
+            return data as Data == otherData as Data
+        }
     }
 
     static var isAllowed: Bool { CGPreflightScreenCaptureAccess() }

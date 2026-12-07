@@ -22,6 +22,11 @@ struct MenuBarItem: Identifiable, @unchecked Sendable {
         identifier.flatMap { Self.systemSymbols[$0] }
     }
 
+    /// The same item, reported somewhere else.
+    func moved(to frame: CGRect) -> MenuBarItem {
+        MenuBarItem(id: id, pid: pid, bundleID: bundleID, name: name, value: value, identifier: identifier, frame: frame, element: element)
+    }
+
     static func isSystemIdentifier(_ identifier: String?) -> Bool {
         identifier?.hasPrefix(systemIdentifierPrefix) ?? false
     }

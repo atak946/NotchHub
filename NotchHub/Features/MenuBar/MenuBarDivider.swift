@@ -22,7 +22,7 @@ final class MenuBarDivider {
     var onClick: ((NSEvent) -> Void)?
     /// macOS 27 only: apps whose icons stay in the menu bar while hiding, as last arranged by the user.
     var allowedBundleIDs: Set<String>?
-    private var temporarilyAllowed: String?
+    private var temporarilyAllowed: Set<String> = []
 
     /// `position` is the distance from the right screen edge on first use; the user can ⌘-drag afterwards.
     init(position: CGFloat?, defaults: UserDefaults = .standard) {
@@ -60,7 +60,7 @@ final class MenuBarDivider {
         }
         // Without a layout there is nothing known to keep, and hiding everything would hide too much.
         guard restriction.isAvailable, let allowedBundleIDs else { return true }
-        temporarilyAllowed = nil
+        temporarilyAllowed = []
         restriction.restrict(allowing: allowedBundleIDs)
         setDividerVisible(false)
         return true
@@ -68,25 +68,27 @@ final class MenuBarDivider {
 
     func reveal() {
         if let restriction {
-            temporarilyAllowed = nil
+            temporarilyAllowed = []
             restriction.release()
             setDividerVisible(true)
         }
         divider.length = Self.visibleLength
     }
 
-    /// macOS 27: shows one hidden app's icons while hiding, so the icon can be clicked.
-    func allow(_ bundleID: String) {
-        guard let restriction, restriction.isRestricting, let allowedBundleIDs else { return }
-        temporarilyAllowed = bundleID
-        restriction.restrict(allowing: allowedBundleIDs.union([bundleID]))
+    /// macOS 27: shows hidden apps' icons while hiding, so an icon can be clicked or come into being.
+    func allow(_ bundleIDs: Set<String>) {
+        guard let restriction, restriction.isRestricting, let allowedBundleIDs,
+              !bundleIDs.isSubset(of: temporarilyAllowed) else { return }
+        temporarilyAllowed.formUnion(bundleIDs)
+        restriction.restrict(allowing: allowedBundleIDs.union(temporarilyAllowed))
     }
 
-    /// Hides the app `allow` showed again, unless another one was shown since.
-    func endAllowing(_ bundleID: String) {
-        guard let restriction, restriction.isRestricting, temporarilyAllowed == bundleID, let allowedBundleIDs else { return }
-        temporarilyAllowed = nil
-        restriction.restrict(allowing: allowedBundleIDs)
+    /// Hides the apps `allow` showed again; others shown since stay.
+    func endAllowing(_ bundleIDs: Set<String>) {
+        guard let restriction, restriction.isRestricting, let allowedBundleIDs,
+              !temporarilyAllowed.isDisjoint(with: bundleIDs) else { return }
+        temporarilyAllowed.subtract(bundleIDs)
+        restriction.restrict(allowing: allowedBundleIDs.union(temporarilyAllowed))
     }
 
     /// Removing a status item also forgets where the user put it, so the positions are put back.

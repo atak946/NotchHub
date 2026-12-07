@@ -19,6 +19,24 @@ final class MenuBarContainer {
     private static let lateWindowTimeout: Duration = .seconds(1)
     /// Longest time an app shown for a click stays shown while its menu or window is open.
     private static let allowedOpenTimeout: Duration = .seconds(120)
+    /// An app launched just now adds its icon a moment later.
+    private static let appChangeDelay: Duration = .milliseconds(500)
+    /// Longest time every icon is shown for a launched app's icon to come into being.
+    private static let iconAppearTimeout: Duration = .milliseconds(1500)
+    private static let iconPollInterval: Duration = .milliseconds(50)
+    private static let launchTimeout: Duration = .seconds(5)
+    /// Time an app takes after launching to add its icon.
+    private static let iconSetupTime: Duration = .milliseconds(700)
+    private static let appleBundlePrefix = "com.apple."
+    private static let openingPollInterval: Duration = .milliseconds(500)
+    private static let applicationsFolder = "/Applications/"
+    /// Longest wait for macOS 27 to show a hidden icon.
+    private static let showTimeout: Duration = .milliseconds(1500)
+    private static let showPollInterval: Duration = .milliseconds(30)
+    /// Without Screen Recording, the time after which a hidden icon is taken to be drawn.
+    private static let blindShowTime: Duration = .milliseconds(300)
+    /// The agent draws a newly shown icon a little after Accessibility reports it.
+    private static let iconDrawTime: Duration = .milliseconds(300)
 
     var isEnabled: Bool {
         didSet {
@@ -61,6 +79,13 @@ final class MenuBarContainer {
     @ObservationIgnored private var anchor: Anchor?
     @ObservationIgnored private var installTask: Task<Void, Never>?
     @ObservationIgnored private var openTask: Task<Void, Never>?
+    @ObservationIgnored private var appChangeTask: Task<Void, Never>?
+    @ObservationIgnored private var appsObservation: NSKeyValueObservation?
+    @ObservationIgnored private var knownPIDs: Set<pid_t> = []
+    @ObservationIgnored private var launchedApps: [MenuBarItemScanner.App] = []
+    /// Icons being opened, maybe shown with their menu open; hiding again now would close it. A count, as
+    /// a cancelled opening ends after the next one started.
+    @ObservationIgnored private var openings = 0
     /// macOS 27: pictures taken while the icons were on screen, as hidden icons have none of their own.
     @ObservationIgnored private var barSnapshot = MenuBarIconCapture.BarSnapshot()
     @ObservationIgnored private var hiddenAt = ContinuousClock.now
@@ -117,7 +142,9 @@ final class MenuBarContainer {
         openTask?.cancel()
         guard let anchor = anchor ?? currentAnchor() else { return }
         openTask = Task { [weak self] in
+            self?.openings += 1
             await self?.open(item, button: button, anchor: anchor)
+            self?.openings -= 1
         }
     }
 
@@ -140,6 +167,10 @@ final class MenuBarContainer {
 
     /// Clicks the icon where it is and brings what opens below the chevron.
     private func openHidden(_ item: MenuBarItem, button: CGMouseButton, anchor: Anchor) async {
+        if !MenuBarHostWindow.drawsEachIcon, !activator.canPress(item) {
+            strategies[Self.strategyKey(of: item), button] = .reveal
+            return await openRevealed(item, button: button, anchor: anchor)
+        }
         let before = activator.openWindows(of: item)
         guard await activator.click(item, button: button) else { return }
         let outcome = await activator.settle(
@@ -203,12 +234,18 @@ final class MenuBarContainer {
 
     /// Last resort: the icon is on screen for a moment and hidden again as soon as something opened.
     private func openRevealed(_ item: MenuBarItem, button: CGMouseButton, anchor: Anchor) async {
-        if !MenuBarHostWindow.drawsEachIcon, let bundleID = item.bundleID {
-            return await openAllowed(item, bundleID: bundleID, button: button, anchor: anchor)
+        let isPressed = !MenuBarHostWindow.drawsEachIcon
+        if isPressed, let bundleID = Self.allowableBundleID(of: item),
+           await openAllowed(item, bundleID: bundleID, button: button, anchor: anchor) {
+            return
         }
+        guard !Task.isCancelled else { return }
         let before = activator.openWindows(of: item)
+        let hidden = MenuBarItemScanner.frame(of: item.element) ?? item.frame
         divider?.reveal()
-        let isOnScreen = await activator.waitUntilOnScreen(item, screens: Self.screenFrames())
+        let isOnScreen = isPressed
+            ? await waitUntilShown(item, hiddenAt: hidden)
+            : await activator.waitUntilOnScreen(item, screens: Self.screenFrames())
         guard !Task.isCancelled else { return }
         guard isOnScreen, await clickOnScreen(item, button: button) else {
             logger.error("A hidden icon could not be clicked on screen")
@@ -225,22 +262,65 @@ final class MenuBarContainer {
         )
     }
 
+    /// macOS 27 reports a hidden icon where it would be with nothing hidden, on screen or not, and that
+    /// can be where it is shown as well. So the icon counts as shown once it has moved, or once the bar
+    /// draws the same thing where it is twice in a row: icons slide in when shown, and one passing by
+    /// must not be clicked. Without Screen Recording a short wait has to do.
+    private func waitUntilShown(_ item: MenuBarItem, hiddenAt hidden: CGRect) async -> Bool {
+        let screens = Self.screenFrames()
+        let start = ContinuousClock.now
+        var lastFrame: CGRect?
+        var lastPicture: MenuBarIconCapture.Icon?
+        while !Task.isCancelled, start.duration(to: .now) < Self.showTimeout {
+            let frame = MenuBarItemScanner.frame(of: item.element)
+            var picture: MenuBarIconCapture.Icon?
+            if let frame, frame == lastFrame, MenuBarLayout.isOnScreen(frame, screens: screens) {
+                if frame != hidden { return true }
+                if MenuBarIconCapture.isAllowed {
+                    picture = await capture.barSnapshot(of: [item.moved(to: frame)]).icons[item.id]
+                    if let picture, let lastPicture, picture.looksLike(lastPicture) { return true }
+                } else if start.duration(to: .now) >= Self.blindShowTime {
+                    return true
+                }
+            }
+            lastFrame = frame
+            lastPicture = picture
+            try? await Task.sleep(for: Self.showPollInterval)
+        }
+        return false
+    }
+
+    /// The agent shows a single app only when it is in the Applications folder; others are shown with
+    /// every icon.
+    private static func allowableBundleID(of item: MenuBarItem) -> String? {
+        guard let bundleID = item.bundleID,
+              let path = NSRunningApplication(processIdentifier: item.pid)?.bundleURL?.path,
+              path.hasPrefix(applicationsFolder)
+        else { return nil }
+        return bundleID
+    }
+
     /// macOS 27: only the icon's app is shown, and hidden again once what it opened has closed; hidden
-    /// earlier, the agent would take the menu away with the icon.
-    private func openAllowed(_ item: MenuBarItem, bundleID: String, button: CGMouseButton, anchor: Anchor) async {
+    /// earlier, the agent would take the menu away with the icon. False when the agent did not show it.
+    private func openAllowed(_ item: MenuBarItem, bundleID: String, button: CGMouseButton, anchor: Anchor) async -> Bool {
         let before = activator.openWindows(of: item)
-        divider?.allow(bundleID)
-        defer { divider?.endAllowing(bundleID) }
-        let isOnScreen = await activator.waitUntilOnScreen(item, screens: Self.screenFrames())
-        guard !Task.isCancelled else { return }
-        guard isOnScreen, await clickOnScreen(item, button: button) else {
-            logger.error("A hidden icon could not be shown to be clicked")
-            return
+        let hidden = MenuBarItemScanner.frame(of: item.element) ?? item.frame
+        divider?.allow([bundleID])
+        defer { divider?.endAllowing([bundleID]) }
+        guard await waitUntilShown(item, hiddenAt: hidden) else {
+            logger.error("The agent did not show a hidden icon to be clicked")
+            return false
+        }
+        guard !Task.isCancelled else { return true }
+        guard await clickOnScreen(item, button: button) else {
+            logger.error("A hidden icon could not be clicked")
+            return true
         }
         _ = await activator.settle(
             item, notIn: before, anchor: anchor.target, screen: anchor.bounds, timeout: Self.lateWindowTimeout
         )
         _ = await activator.waitUntilClosed(item, notIn: before, timeout: Self.allowedOpenTimeout)
+        return true
     }
 
     // MARK: - Installing
@@ -280,8 +360,91 @@ final class MenuBarContainer {
             }
             self.installTask = nil
             self.hiddenAt = .now
+            self.observeApps()
             await self.refreshItems()
         }
+    }
+
+    /// Icons come and go with their apps, so the box is read again when an app launches or quits. The
+    /// workspace's launch notification skips apps without a Dock icon, which most menu bar apps are.
+    private func observeApps() {
+        guard appsObservation == nil else { return }
+        knownPIDs = Set(MenuBarItemScanner.runningApps().map(\.pid))
+        appsObservation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
+            Task { @MainActor in self?.refreshAfterAppChange() }
+        }
+    }
+
+    private func stopObservingApps() {
+        appsObservation?.invalidate()
+        appsObservation = nil
+        appChangeTask?.cancel()
+        appChangeTask = nil
+        knownPIDs = []
+        launchedApps = []
+    }
+
+    private func refreshAfterAppChange() {
+        guard divider != nil, installTask == nil else { return }
+        let running = MenuBarItemScanner.runningApps()
+        launchedApps += running.filter { !knownPIDs.contains($0.pid) }
+        knownPIDs = Set(running.map(\.pid))
+        // Launches during a pass wait for the next round of it, so no app's icon is left out.
+        guard appChangeTask == nil else { return }
+        appChangeTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.appChangeDelay)
+            await self?.handleAppChanges()
+            self?.appChangeTask = nil
+        }
+    }
+
+    private func handleAppChanges() async {
+        while !Task.isCancelled, openings > 0 {
+            try? await Task.sleep(for: Self.openingPollInterval)
+        }
+        while !Task.isCancelled, !isArranging {
+            let launched = launchedApps
+            launchedApps = []
+            if !launched.isEmpty { await admitIcons(of: launched) }
+            guard launchedApps.isEmpty else { continue }
+            return await refreshItems()
+        }
+    }
+
+    /// macOS 27 gives an app launched while icons are hidden no icon at all, not even in Accessibility,
+    /// and showing that app alone does not change it: only lifting the restriction does. So once a menu
+    /// bar app has launched, every icon is shown for a moment, until the new icon is there; hidden again,
+    /// it stays known. Apps with a Dock icon rarely add one and Apple's agents use Control Center, so
+    /// neither makes the bar blink.
+    private func admitIcons(of launched: [MenuBarItemScanner.App]) async {
+        guard !MenuBarHostWindow.drawsEachIcon, let divider, divider.isHiding else { return }
+        let apps = launched.filter { app in
+            guard let running = NSRunningApplication(processIdentifier: app.pid), !running.isTerminated else { return false }
+            return running.activationPolicy == .accessory && !(app.bundleID ?? "").hasPrefix(Self.appleBundlePrefix)
+        }
+        guard !apps.isEmpty else { return }
+        // Most apps add their icon when they finish launching.
+        let launchDeadline = ContinuousClock.now + Self.launchTimeout
+        while !Task.isCancelled, ContinuousClock.now < launchDeadline,
+              apps.contains(where: { NSRunningApplication(processIdentifier: $0.pid)?.isFinishedLaunching == false }) {
+            try? await Task.sleep(for: Self.iconPollInterval)
+        }
+        try? await Task.sleep(for: Self.iconSetupTime)
+        guard !Task.isCancelled, !isArranging, divider.isHiding else { return }
+        let shownAt = ContinuousClock.now
+        divider.reveal()
+        defer { hideIfIdle() }
+        let screens = Self.screenFrames()
+        var appeared: [MenuBarItem] = []
+        while !Task.isCancelled, ContinuousClock.now < shownAt + Self.iconAppearTimeout {
+            appeared = await scanner.scan(apps).filter { MenuBarLayout.isOnScreen($0.frame, screens: screens) }
+            if Set(appeared.map(\.pid)).count == apps.count { break }
+            try? await Task.sleep(for: Self.iconPollInterval)
+        }
+        logger.debug("Launched menu bar apps: \(apps.count, privacy: .public), icons: \(appeared.count, privacy: .public), shown for \(String(describing: shownAt.duration(to: .now)), privacy: .public)")
+        guard !appeared.isEmpty, MenuBarIconCapture.isAllowed else { return }
+        try? await Task.sleep(for: Self.iconDrawTime)
+        barSnapshot.icons.merge(await capture.barSnapshot(of: appeared).icons) { _, new in new }
     }
 
     private func makeDivider(position: CGFloat?) {
@@ -294,6 +457,7 @@ final class MenuBarContainer {
         installTask?.cancel()
         installTask = nil
         openTask?.cancel()
+        stopObservingApps()
         panel?.dismiss()
         divider?.remove()
         divider = nil
