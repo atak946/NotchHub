@@ -105,9 +105,10 @@ afterwards; security and battery alerts always come through.
 
 ### 🧹 A tidy menu bar
 
-Collect menu bar icons in a box that drops down from a single arrow, like the hidden icons of the Windows
-taskbar. Icons can keep their live look, such as a CPU reading or a VPN badge. Click one and its window or
-menu opens below the arrow. Choose what to hide by <kbd>⌘</kbd>-dragging icons across the divider. A few
+Hide menu bar icons behind a single arrow. Click it and they open in the menu bar, with live values such as a
+CPU reading, and hide again when the pointer leaves. Icons that do not fit next to the notch are listed in a box
+below the arrow; click one and its window or menu opens there. Prefer the box for all of them? Turn that on in
+Settings. Choose what to hide by <kbd>⌘</kbd>-dragging icons across the divider. A few
 apps need their icon back in the menu bar for a moment to open.
 
 <p align="center">
@@ -173,8 +174,8 @@ stays off.
 | **Login item** | "Launch at login" |
 
 Microphone and camera *use* is detected from CoreAudio / CoreMediaIO state. NotchHub never records audio or
-video. With Screen Recording, it only takes pictures of menu bar icons, only while the box is open, and never
-saves them; macOS may show its recording indicator meanwhile.
+video. With Screen Recording, it only takes pictures of menu bar icons, while they are in the menu bar or the box is
+open, and never saves them; macOS may show its recording indicator meanwhile.
 
 ## 🛡️ Privacy
 

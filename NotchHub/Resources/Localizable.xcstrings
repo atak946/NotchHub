@@ -11345,6 +11345,26 @@
         }
       }
     },
+    "Oka basınca simgeleri menü çubuğunda aç": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Icons in the Menu Bar When Clicking the Arrow"
+          }
+        }
+      }
+    },
+    "Gizli simgeler menü çubuğunda gerçek hâlleriyle açılır: değerleri canlıdır, tıklamalar doğrudan uygulamaya gider. İmleç çubuktan ayrılınca yeniden gizlenir. Sığmayanlar aşağı açılan kutuda listelenir. Kapalıyken tüm gizli simgeler kutuda görünür; macOS 27 gizli simgeleri çizmediği için kutudaki görüntüler son görüldükleri hâlde kalır.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden icons open in the menu bar as they really are: their values are live and clicks go straight to the app. They hide again when the pointer leaves the bar. Icons that do not fit are listed in a box below the arrow. When off, the box shows all hidden icons; macOS 27 does not draw hidden icons, so their pictures there stay as last seen."
+          }
+        }
+      }
+    },
     "Simgeleri kutuda topla": {
       "localizations": {
         "en": {
@@ -11355,12 +11375,12 @@
         }
       }
     },
-    "Menü çubuğuna bir ok ekler; solundaki simgeler gizlenir ve oka basınca aşağı açılan kutuda görünür. Neyin gizleneceğini kutudaki Düzenle ile, simgeleri ⌘ basılıyken ayracın soluna veya sağına sürükleyerek seç.": {
+    "Menü çubuğuna bir ok ekler; solundaki simgeler gizlenir. Neyin gizleneceğini simgeleri ⌘ basılıyken ayracın soluna veya sağına sürükleyerek seç.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adds an arrow to the menu bar; icons left of it are hidden and appear in a box that drops down when you click it. Choose what to hide with Arrange in that box: ⌘-drag icons left or right of the divider."
+            "value": "Adds an arrow to the menu bar; icons left of it are hidden. Choose what to hide by ⌘-dragging icons left or right of the divider."
           }
         }
       }
@@ -11415,12 +11435,12 @@
         }
       }
     },
-    "CPU/RAM değeri ve VPN işareti gibi canlı görünümler için Ekran Kaydı izni gerekir. Görüntüler yalnızca kutu açıkken alınır ve bu Mac'ten çıkmaz. İzin verdikten sonra NotchHub'ı yeniden aç.": {
+    "CPU/RAM değeri ve VPN işareti gibi canlı görünümler için Ekran Kaydı izni gerekir. Görüntüler simgeler menü çubuğunda göründüğünde alınır ve bu Mac'ten çıkmaz. İzin verdikten sonra NotchHub'ı yeniden aç.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live looks such as CPU/RAM values and VPN badges need Screen Recording access. Pictures are only taken while the box is open and never leave this Mac. Reopen NotchHub after granting access."
+            "value": "Live looks such as CPU/RAM values and VPN badges need Screen Recording access. Pictures are taken while the icons are in the menu bar and never leave this Mac. Reopen NotchHub after granting access."
           }
         }
       }

@@ -45,6 +45,15 @@ struct MenuBarLayoutTests {
         #expect(!MenuBarLayout.overlapsNotch(CGRect(x: 900, y: 6, width: 24, height: 24), notches: []))
     }
 
+    @Test func iconsKeepTheirDistanceFromTheRightEdgeOnOtherDisplays() {
+        let onExternal = CGRect(x: -817, y: 251, width: 24, height: 24)
+        let onBuiltIn = MenuBarLayout.mirrored(onExternal, from: screens, onto: screens[0])
+        #expect(onBuiltIn == CGRect(x: 1239, y: 2, width: 24, height: 24))
+        #expect(MenuBarLayout.mirrored(onExternal, from: screens, onto: screens[1]) == onExternal)
+        let offScreen = CGRect(x: -5589, y: 251, width: 24, height: 24)
+        #expect(MenuBarLayout.mirrored(offScreen, from: screens, onto: screens[0]) == offScreen)
+    }
+
     @Test func newItemsGoLeftOfTheSystemIcons() {
         let system = [CGRect(x: -126, y: 253, width: 118, height: 22), CGRect(x: -238, y: 253, width: 16, height: 22)]
         #expect(MenuBarLayout.preferredPosition(systemItems: system, screens: screens) == 238)
@@ -122,6 +131,15 @@ struct MenuBarContainerTests {
         let container = MenuBarContainer(permission: AccessibilityPermission(), defaults: defaults)
         #expect(!container.isEnabled)
         #expect(!container.showsLiveIcons)
+        #expect(!container.isShowingInBar)
         #expect(container.items.isEmpty)
+    }
+
+    @Test func iconsOpenInTheMenuBarUnlessTurnedOff() {
+        let defaults = TestDefaults.suite(named: "MenuBarContainer.\(UUID().uuidString)")
+        let container = MenuBarContainer(permission: AccessibilityPermission(), defaults: defaults)
+        #expect(container.showsIconsInBar)
+        container.showsIconsInBar = false
+        #expect(!MenuBarContainer(permission: AccessibilityPermission(), defaults: defaults).showsIconsInBar)
     }
 }

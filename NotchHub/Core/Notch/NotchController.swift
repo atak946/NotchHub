@@ -30,6 +30,8 @@ final class NotchController {
 
     var isExpanded: Bool { model.isExpanded }
     var isVisible: Bool { panel.isVisible }
+    /// What the closed notch covers with its wings, in Cocoa screen coordinates.
+    var collapsedFrame: CGRect { model.geometry.collapsedRect(wingWidth: model.wingWidth) }
 
     init(
         screen: NSScreen,

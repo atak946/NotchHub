@@ -105,9 +105,9 @@ uyarıları her zaman gösterilir.
 
 ### 🧹 Derli toplu menü çubuğu
 
-Menü çubuğu simgelerini tek bir oktan aşağı açılan kutuda topla; Windows görev çubuğundaki gizli simgeler gibi.
-Simgeler CPU değeri veya VPN işareti gibi canlı görünümlerini koruyabilir. Birine tıkla, penceresi veya menüsü
-okun altında açılsın. Neyin gizleneceğini simgeleri <kbd>⌘</kbd> ile ayracın soluna veya sağına sürükleyerek
+Menü çubuğu simgelerini tek bir okun arkasına gizle. Oka bas, CPU gibi canlı değerleriyle menü çubuğunda
+açılsınlar; imleç ayrılınca yeniden gizlenirler. Çentiğin yanına sığmayanlar okun altındaki kutuda listelenir;
+birine tıkla, penceresi veya menüsü orada açılsın. Hepsini kutuda görmek istersen Ayarlar'dan seç. Neyin gizleneceğini simgeleri <kbd>⌘</kbd> ile ayracın soluna veya sağına sürükleyerek
 seç. Birkaç uygulamanın açılması için simgesi kısa süre menü çubuğunda görünür.
 
 <p align="center">
@@ -172,8 +172,8 @@ kalır.
 | **Giriş öğesi** | "Girişte başlat" |
 
 Mikrofon ve kameranın *kullanımda olması* CoreAudio / CoreMediaIO durumundan anlaşılır. NotchHub asla ses
-veya video kaydetmez. Ekran Kaydı izniyle yalnızca menü çubuğu simgelerinin görüntüsünü, yalnızca kutu açıkken
-alır ve saklamaz; bu sırada macOS kayıt göstergesini çıkarabilir.
+veya video kaydetmez. Ekran Kaydı izniyle yalnızca menü çubuğu simgelerinin görüntüsünü, simgeler menü
+çubuğundayken veya kutu açıkken alır ve saklamaz; bu sırada macOS kayıt göstergesini çıkarabilir.
 
 ## 🛡️ Gizlilik
 

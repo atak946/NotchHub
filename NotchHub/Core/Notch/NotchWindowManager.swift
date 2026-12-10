@@ -72,6 +72,11 @@ final class NotchWindowManager {
         services.cameraMirror.service.open()
     }
 
+    /// The parts of the menu bars that visible notches cover, wings included.
+    var collapsedFrames: [CGRect] {
+        controllers.values.filter(\.isVisible).map(\.collapsedFrame)
+    }
+
     private func activeController() -> NotchController? {
         let mouseDisplay = NSScreen.screen(containing: NSEvent.mouseLocation)?.displayID
         return mouseDisplay.flatMap { controllers[$0] } ?? controllers.values.first

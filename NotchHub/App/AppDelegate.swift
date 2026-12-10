@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alertRouter.start()
         windowManager.appMenu = appMenu
         services.menuBar.makeMenu = { [appMenu] in appMenu.makeNotchMenu() }
+        services.menuBar.coveredFrames = { [weak self] in self?.windowManager.collapsedFrames ?? [] }
         windowManager.onReachabilityChange = { [weak self] isReachable in
             self?.statusMenu.setVisible(!isReachable)
         }

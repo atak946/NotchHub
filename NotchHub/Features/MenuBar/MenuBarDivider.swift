@@ -75,6 +75,14 @@ final class MenuBarDivider {
         divider.length = Self.visibleLength
     }
 
+    /// The chevron points up while the hidden icons are shown in the menu bar.
+    func setExpanded(_ isExpanded: Bool) {
+        chevron.button?.image = NSImage(
+            systemSymbolName: isExpanded ? "chevron.up" : "chevron.down",
+            accessibilityDescription: String(localized: "Gizli menü çubuğu simgeleri")
+        )
+    }
+
     /// macOS 27: shows hidden apps' icons while hiding, so an icon can be clicked or come into being.
     func allow(_ bundleIDs: Set<String>) {
         guard let restriction, restriction.isRestricting, let allowedBundleIDs,

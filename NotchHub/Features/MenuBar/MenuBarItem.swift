@@ -91,6 +91,13 @@ enum MenuBarLayout {
         notches.contains { $0.intersects(frame) }
     }
 
+    /// Where an icon sits on another display's bar. Accessibility reports icons on the active display
+    /// only, but every display lines them up at the same distance from its right edge.
+    static func mirrored(_ frame: CGRect, from screens: [CGRect], onto target: CGRect) -> CGRect {
+        guard let source = screens.first(where: { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) }) else { return frame }
+        return frame.offsetBy(dx: target.maxX - source.maxX, dy: target.minY - source.minY)
+    }
+
     /// The chevron has to stay right of the divider, or hiding would push it off screen too.
     static func canHide(chevron: CGRect, divider: CGRect) -> Bool {
         chevron.midX > divider.midX

@@ -36,6 +36,7 @@ extension SettingsSearchCatalog {
             SettingsSearchTerm("Panel Sekmeleri", "Panel Tabs"),
             SettingsSearchTerm("Menü Çubuğu", "Menu Bar"),
             SettingsSearchTerm("Simgeleri kutuda topla", "Collect Icons in a Box"),
+            SettingsSearchTerm("Oka basınca simgeleri menü çubuğunda aç", "Open Icons in the Menu Bar When Clicking the Arrow"),
             SettingsSearchTerm("Simgeleri çubuktaki gibi göster", "Show Icons as in the Menu Bar"),
         ],
         synonyms: ["çentik", "notch", "hover", "gecikme", "delay", "tam ekran", "fullscreen", "monitör", "monitor", "display", "harici ekran", "external display", "koyu", "dark", "theme", "sekme", "tab", "modül", "module", "gizli simgeler", "hidden icons", "menü simgesi", "menu bar icon", "bartender"]

@@ -9,6 +9,7 @@ import OSLog
 final class MenuBarContainer {
     private static let enabledKey = "MenuBarContainer.isEnabled"
     private static let liveIconsKey = "MenuBarContainer.showsLiveIcons"
+    private static let iconsInBarKey = "MenuBarContainer.showsIconsInBar"
     private static let layoutDelay: Duration = .milliseconds(600)
     private static let refreshInterval: Duration = .seconds(1)
     private static let hiddenOpenTimeout: Duration = .milliseconds(1500)
@@ -55,6 +56,18 @@ final class MenuBarContainer {
         }
     }
 
+    /// The chevron shows the hidden icons in the menu bar itself, live and clickable; the box only lists
+    /// the ones that do not fit. Off, the box lists them all, as pictures.
+    var showsIconsInBar: Bool {
+        didSet {
+            guard showsIconsInBar != oldValue else { return }
+            defaults.set(showsIconsInBar, forKey: Self.iconsInBarKey)
+        }
+    }
+
+    /// The hidden icons are in the menu bar until the pointer leaves it.
+    private(set) var isShowingInBar = false
+
     /// macOS only reports a new grant after a relaunch.
     private(set) var isCaptureAllowed = MenuBarIconCapture.isAllowed
     private(set) var items: [MenuBarItem] = []
@@ -66,6 +79,8 @@ final class MenuBarContainer {
 
     /// Entries for the chevron's right-click menu; the app's own menu bar item may be hidden as well.
     @ObservationIgnored var makeMenu: (() -> NSMenu)?
+    /// What NotchHub's own notches cover of the menu bars, in Cocoa coordinates.
+    @ObservationIgnored var coveredFrames: (() -> [CGRect])?
 
     @ObservationIgnored private let permission: AccessibilityPermission
     @ObservationIgnored private let scanner = MenuBarItemScanner()
@@ -79,6 +94,8 @@ final class MenuBarContainer {
     @ObservationIgnored private var anchor: Anchor?
     @ObservationIgnored private var installTask: Task<Void, Never>?
     @ObservationIgnored private var openTask: Task<Void, Never>?
+    @ObservationIgnored private var revealTask: Task<Void, Never>?
+    @ObservationIgnored private var hideWhenIdleTask: Task<Void, Never>?
     @ObservationIgnored private var appChangeTask: Task<Void, Never>?
     @ObservationIgnored private var appsObservation: NSKeyValueObservation?
     @ObservationIgnored private var knownPIDs: Set<pid_t> = []
@@ -97,6 +114,7 @@ final class MenuBarContainer {
         self.defaults = defaults
         isEnabled = defaults.bool(forKey: Self.enabledKey)
         showsLiveIcons = defaults.bool(forKey: Self.liveIconsKey)
+        showsIconsInBar = defaults.object(forKey: Self.iconsInBarKey) as? Bool ?? true
         strategies = MenuBarStrategyStore(defaults: defaults)
     }
 
@@ -132,6 +150,7 @@ final class MenuBarContainer {
     func startArranging() {
         panel?.dismiss()
         openTask?.cancel()
+        endShowingInBar()
         isArranging = true
         divider?.reveal()
     }
@@ -143,6 +162,11 @@ final class MenuBarContainer {
         guard let anchor = anchor ?? currentAnchor() else { return }
         openTask = Task { [weak self] in
             self?.openings += 1
+            // The box then lists icons that did not fit; they are opened the way hidden ones are.
+            if self?.isShowingInBar == true {
+                await self?.collapse()
+                try? await Task.sleep(for: Self.layoutDelay)
+            }
             await self?.open(item, button: button, anchor: anchor)
             self?.openings -= 1
         }
@@ -245,7 +269,7 @@ final class MenuBarContainer {
         divider?.reveal()
         let isOnScreen = isPressed
             ? await waitUntilShown(item, hiddenAt: hidden)
-            : await activator.waitUntilOnScreen(item, screens: Self.screenFrames())
+            : await activator.waitUntilOnScreen(item, screens: MenuBarScreens.frames())
         guard !Task.isCancelled else { return }
         guard isOnScreen, await clickOnScreen(item, button: button) else {
             logger.error("A hidden icon could not be clicked on screen")
@@ -267,7 +291,7 @@ final class MenuBarContainer {
     /// draws the same thing where it is twice in a row: icons slide in when shown, and one passing by
     /// must not be clicked. Without Screen Recording a short wait has to do.
     private func waitUntilShown(_ item: MenuBarItem, hiddenAt hidden: CGRect) async -> Bool {
-        let screens = Self.screenFrames()
+        let screens = MenuBarScreens.frames()
         let start = ContinuousClock.now
         var lastFrame: CGRect?
         var lastPicture: MenuBarIconCapture.Icon?
@@ -343,7 +367,7 @@ final class MenuBarContainer {
             let systemFrames = items
                 .filter { $0.bundleID == MenuBarItemScanner.controlCenterBundleID && $0.identifier != nil }
                 .map(\.frame)
-            let position = MenuBarLayout.preferredPosition(systemItems: systemFrames, screens: Self.screenFrames())
+            let position = MenuBarLayout.preferredPosition(systemItems: systemFrames, screens: MenuBarScreens.frames())
             self.makeDivider(position: position)
             try? await Task.sleep(for: Self.layoutDelay)
             guard !Task.isCancelled, self.shouldRun else { return }
@@ -434,7 +458,7 @@ final class MenuBarContainer {
         let shownAt = ContinuousClock.now
         divider.reveal()
         defer { hideIfIdle() }
-        let screens = Self.screenFrames()
+        let screens = MenuBarScreens.frames()
         var appeared: [MenuBarItem] = []
         while !Task.isCancelled, ContinuousClock.now < shownAt + Self.iconAppearTimeout {
             appeared = await scanner.scan(apps).filter { MenuBarLayout.isOnScreen($0.frame, screens: screens) }
@@ -457,6 +481,7 @@ final class MenuBarContainer {
         installTask?.cancel()
         installTask = nil
         openTask?.cancel()
+        endShowingInBar()
         stopObservingApps()
         panel?.dismiss()
         divider?.remove()
@@ -492,27 +517,137 @@ final class MenuBarContainer {
                 // The box opened next shows the new arrangement instead of the one before it.
                 await refreshItems()
             }
+        } else if isShowingInBar {
+            Task { await collapse() }
         } else if panel?.isVisible == true {
             panel?.dismiss()
+        } else if showsIconsInBar {
+            showInBar()
         } else {
             showPanel()
         }
     }
 
-    private func showPanel() {
+    /// `overflow`: the icons shown in the menu bar that did not fit, listed as they are; otherwise every
+    /// hidden icon, kept current while the box is open.
+    private func showPanel(overflow: [MenuBarItem]? = nil) {
         guard permission.refresh() else { return apply() }
-        openTask?.cancel()
-        // Icons still shown from an earlier press go back first.
-        hideIfIdle()
-        guard let anchor = currentAnchor() else { return }
+        if overflow == nil {
+            openTask?.cancel()
+            // Icons still shown from an earlier press go back first.
+            hideIfIdle()
+        }
+        // The box for icons that did not fit hangs where the chevron was clicked to show them.
+        guard let anchor = overflow == nil ? currentAnchor() : anchor else { return }
         self.anchor = anchor
+        if let overflow {
+            items = overflow
+            icons = showsLiveIcons ? snapshotIcons(for: overflow) : [:]
+        }
         let panel = MenuBarContainerPanel(content: MenuBarContainerView(container: self))
         panel.onClose = { [weak self] in self?.panel = nil }
         // Captured icons are black or white like the menu bar they come from.
         panel.appearance = divider?.menuBarAppearance
         self.panel = panel
         panel.show(below: anchor.frame, on: anchor.screen)
-        Task { await refreshWhilePanelIsOpen() }
+        if overflow == nil { Task { await refreshWhilePanelIsOpen() } }
+    }
+
+    // MARK: - Icons in the menu bar
+
+    /// Lifts the hiding, so the icons are the real ones: live values, real menus. Pictures cannot do
+    /// that on macOS 27, which does not draw hidden icons at all.
+    private func showInBar() {
+        guard permission.refresh() else { return apply() }
+        guard let divider, divider.isHiding, let anchor = currentAnchor() else { return }
+        openTask?.cancel()
+        self.anchor = anchor
+        // Shown at once, so the layout recorded when hiding again is always one the user could see.
+        isShowingInBar = true
+        divider.setExpanded(true)
+        divider.reveal()
+        revealTask = Task { [weak self] in await self?.revealInBar() }
+    }
+
+    private func revealInBar() async {
+        let hidden = await hiddenItems(in: scanner.scan(MenuBarItemScanner.runningApps())) ?? []
+        guard !Task.isCancelled, isShowingInBar else { return }
+        let watch = MenuBarRevealWatch(pids: Set(hidden.map(\.pid)))
+        hideWhenIdleTask = Task { [weak self] in await self?.hideWhenIdle(watch) }
+        let shown = await settledFrames(of: hidden)
+        guard !Task.isCancelled, isShowingInBar else { return }
+        let overflow = await notDrawn(shown)
+        guard !Task.isCancelled, isShowingInBar, !overflow.isEmpty else { return }
+        showPanel(overflow: overflow)
+    }
+
+    /// Reads the shown icons until they stop moving: they slide in, and macOS 27 reports a hidden icon
+    /// where it would be shown, so an unchanged place is trusted only after the drawing time.
+    private func settledFrames(of items: [MenuBarItem]) async -> [MenuBarItem] {
+        let ids = Set(items.map(\.id))
+        let pids = Set(items.map(\.pid))
+        let apps = MenuBarItemScanner.runningApps().filter { pids.contains($0.pid) }
+        let start = ContinuousClock.now
+        var current = items
+        var last: [String: CGRect] = [:]
+        while !Task.isCancelled, start.duration(to: .now) < Self.showTimeout {
+            try? await Task.sleep(for: Self.iconPollInterval)
+            current = await scanner.scan(apps).filter { ids.contains($0.id) }
+            let frames = Dictionary(current.map { ($0.id, $0.frame) }) { first, _ in first }
+            if frames == last, start.duration(to: .now) >= Self.iconDrawTime { break }
+            last = frames
+        }
+        return current.sorted { $0.frame.minX < $1.frame.minX }
+    }
+
+    /// Shown icons that, on the display the chevron was clicked on, are off screen, under the notch or
+    /// its wings (also where NotchHub draws a notch of its own) or, on macOS 27 with Screen Recording, not drawn.
+    /// The pictures of the drawn ones are kept for when they are hidden again.
+    private func notDrawn(_ items: [MenuBarItem]) async -> [MenuBarItem] {
+        let screens = MenuBarScreens.frames()
+        let covered = MenuBarScreens.notchFrames() + (coveredFrames?() ?? []).map(MenuBarScreens.topLeftBased)
+        let visible = items.filter { item in
+            let frame = anchor.map { MenuBarLayout.mirrored(item.frame, from: screens, onto: $0.bounds) } ?? item.frame
+            return MenuBarLayout.isOnScreen(frame, screens: screens) && !MenuBarLayout.overlapsNotch(frame, notches: covered)
+        }
+        guard !MenuBarHostWindow.drawsEachIcon, MenuBarIconCapture.isAllowed else {
+            let ids = Set(visible.map(\.id))
+            return items.filter { !ids.contains($0.id) }
+        }
+        let taken = await capture.barSnapshot(of: visible)
+        barSnapshot.icons.merge(taken.icons) { _, new in new }
+        return items.filter { taken.icons[$0.id] == nil }
+    }
+
+    private func hideWhenIdle(_ watch: MenuBarRevealWatch) async {
+        var idleSince = ContinuousClock.now
+        while !Task.isCancelled, isShowingInBar {
+            if watch.isBusy || panel?.isVisible == true || openings > 0 {
+                idleSince = .now
+            } else if idleSince.duration(to: .now) >= MenuBarRevealWatch.idleTime {
+                return await collapse()
+            }
+            try? await Task.sleep(for: MenuBarRevealWatch.pollInterval)
+        }
+    }
+
+    /// Hides the icons again. Icons ⌘-dragged across the divider meanwhile stay where they were put.
+    private func collapse() async {
+        guard isShowingInBar else { return }
+        endShowingInBar()
+        panel?.dismiss()
+        await recordLayout()
+        hideIfIdle()
+    }
+
+    private func endShowingInBar() {
+        revealTask?.cancel()
+        revealTask = nil
+        hideWhenIdleTask?.cancel()
+        hideWhenIdleTask = nil
+        guard isShowingInBar else { return }
+        isShowingInBar = false
+        divider?.setExpanded(false)
     }
 
     private func showMenu() {
@@ -539,7 +674,7 @@ final class MenuBarContainer {
     // MARK: - State
 
     private func hideIfIdle() {
-        guard let divider, !isArranging, !divider.isHiding else { return }
+        guard let divider, !isArranging, !isShowingInBar, !divider.isHiding else { return }
         guard divider.hide() else {
             logger.error("Divider was moved right of the chevron; icons stay visible")
             return
@@ -563,21 +698,8 @@ final class MenuBarContainer {
         let settling = Self.layoutDelay - hiddenAt.duration(to: .now)
         if settling > .zero { try? await Task.sleep(for: settling) }
         let scanned = await scanner.scan(MenuBarItemScanner.runningApps())
-        guard let divider, divider.isHiding else { return }
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let others = scanned.filter { $0.pid != ownPID }
+        guard let divider, divider.isHiding, let hidden = hiddenItems(in: scanned) else { return }
         let drawsEachIcon = MenuBarHostWindow.drawsEachIcon
-        let hidden: [MenuBarItem]
-        if drawsEachIcon {
-            guard let cocoaFrame = divider.dividerFrame else { return }
-            hidden = MenuBarLayout.hosted(
-                MenuBarLayout.hiddenItems(in: others, divider: Self.topLeftBased(cocoaFrame)),
-                by: MenuBarHostWindow.all()
-            )
-        } else {
-            hidden = restrictedItems(in: others, allowed: divider.allowedBundleIDs ?? [])
-        }
-        logScan(others, hidden: hidden, allowed: divider.allowedBundleIDs)
         // Pictures first, so the panel does not flash the apps' own icons.
         isCaptureAllowed = MenuBarIconCapture.isAllowed
         if showsLiveIcons, panel != nil {
@@ -590,16 +712,35 @@ final class MenuBarContainer {
         panel.reposition(below: anchor.frame, on: anchor.screen)
     }
 
+    /// The icons the divider hides, ours left out; `nil` when the divider has no place yet.
+    private func hiddenItems(in scanned: [MenuBarItem]) -> [MenuBarItem]? {
+        guard let divider else { return nil }
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let others = scanned.filter { $0.pid != ownPID }
+        let hidden: [MenuBarItem]
+        if MenuBarHostWindow.drawsEachIcon {
+            guard let cocoaFrame = divider.dividerFrame else { return nil }
+            hidden = MenuBarLayout.hosted(
+                MenuBarLayout.hiddenItems(in: others, divider: MenuBarScreens.topLeftBased(cocoaFrame)),
+                by: MenuBarHostWindow.all()
+            )
+        } else {
+            hidden = restrictedItems(in: others, allowed: divider.allowedBundleIDs ?? [])
+        }
+        logScan(others, hidden: hidden, allowed: divider.allowedBundleIDs)
+        return hidden
+    }
+
     /// macOS 27 only, while the icons are on screen: notes which apps stay right of the divider, keeps
     /// the icons' pictures and notes the ones never drawn.
     private func recordLayout() async {
         guard !MenuBarHostWindow.drawsEachIcon else { return }
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let screens = Self.screenFrames()
+        let screens = MenuBarScreens.frames()
         let onScreen = await scanner.scan(MenuBarItemScanner.runningApps())
             .filter { MenuBarLayout.isOnScreen($0.frame, screens: screens) }
         if let divider, let cocoaFrame = divider.dividerFrame {
-            divider.allowedBundleIDs = MenuBarLayout.shownBundleIDs(in: onScreen, divider: Self.topLeftBased(cocoaFrame))
+            divider.allowedBundleIDs = MenuBarLayout.shownBundleIDs(in: onScreen, divider: MenuBarScreens.topLeftBased(cocoaFrame))
                 .union([AppIdentity.bundleID])
         }
         guard MenuBarIconCapture.isAllowed else {
@@ -609,7 +750,7 @@ final class MenuBarContainer {
         let taken = await capture.barSnapshot(of: onScreen.filter { $0.pid != ownPID })
         logger.debug("Bar snapshot: \(taken.icons.count, privacy: .public) pictures, \(taken.blank.count, privacy: .public) blank, \(MenuBarHostWindow.bars().count, privacy: .public) bars")
         // The bar draws nothing under the notch: icons there are real, only out of sight.
-        let notches = Self.notchFrames()
+        let notches = MenuBarScreens.notchFrames()
         let blank = taken.blank.filter { id in
             !onScreen.contains { $0.id == id && MenuBarLayout.overlapsNotch($0.frame, notches: notches) }
         }
@@ -663,30 +804,7 @@ final class MenuBarContainer {
         let screen: NSScreen
 
         /// Top-left based, as Accessibility and the window server count.
-        @MainActor var target: CGRect { MenuBarContainer.topLeftBased(frame) }
-        @MainActor var bounds: CGRect { MenuBarContainer.topLeftBased(screen.frame) }
-    }
-
-    private static var primaryHeight: CGFloat { NSScreen.screens.first?.frame.maxY ?? 0 }
-
-    private static func topLeftBased(_ rect: CGRect) -> CGRect {
-        CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
-    }
-
-    private static func screenFrames() -> [CGRect] {
-        NSScreen.screens.map { topLeftBased($0.frame) }
-    }
-
-    /// The camera housing of each notched screen, top-left based, as tall as the menu bar.
-    private static func notchFrames() -> [CGRect] {
-        NSScreen.screens.compactMap { screen in
-            // Only the widths are used: they do not depend on which space the areas are given in.
-            guard let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return nil }
-            let width = screen.frame.width - left.width - right.width
-            guard width > 0 else { return nil }
-            let height = max(left.height, right.height)
-            let notch = CGRect(x: screen.frame.minX + left.width, y: screen.frame.maxY - height, width: width, height: height)
-            return topLeftBased(notch)
-        }
+        @MainActor var target: CGRect { MenuBarScreens.topLeftBased(frame) }
+        @MainActor var bounds: CGRect { MenuBarScreens.topLeftBased(screen.frame) }
     }
 }
