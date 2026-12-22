@@ -70,6 +70,8 @@ final class NotificationMirrorService {
 
     /// Per-app "Varsayılan / İçeriği göster / İçeriği gizle" overrides of `showsMessageText`.
     let privacy: NotificationPrivacySettings
+    /// Mirrored notifications kept for the "Bildirimler" tab; `nil` keeps none.
+    let history: NotificationHistoryStore?
 
     @ObservationIgnored private let alerts: NotchAlertCenter
     @ObservationIgnored private let permission: AccessibilityPermission
@@ -101,8 +103,10 @@ final class NotificationMirrorService {
         defaults: UserDefaults = .standard,
         power: (any PowerConditionsProviding)? = nil,
         privacy: NotificationPrivacySettings? = nil,
+        history: NotificationHistoryStore? = nil,
         frontmostApp: @escaping @MainActor () -> FrontmostAppInfo = NotificationMirrorService.systemFrontmostApp
     ) {
+        self.history = history
         self.frontmostApp = frontmostApp
         self.privacy = privacy ?? NotificationPrivacySettings(defaults: defaults)
         self.alerts = alerts
@@ -232,6 +236,20 @@ final class NotificationMirrorService {
             ledger.record(appKey: key, at: now)
         }
         lastMirrored = MirroredNotification(title: content.title, appName: MessagingApp.displayName(for: app), date: now)
+        let fullText = NotificationMirrorPolicy.fullText(for: banner, keywords: keywords)
+        let isHidden = content.concealedSubtitle != nil
+        history?.record(NotificationHistoryEntry(
+            id: UUID(),
+            app: app,
+            appName: MessagingApp.displayName(for: app),
+            bundleID: bundleID,
+            // The title names the sender, which hidden content must not leave on disk either.
+            title: isHidden ? MessagingApp.displayName(for: app) : content.title,
+            text: isHidden ? nil : fullText,
+            isContentHidden: isHidden,
+            canOpen: openAction != nil,
+            date: now
+        ))
         alerts.post(NotchAlert(
             module: .status,
             systemImage: content.systemImage,
@@ -246,6 +264,7 @@ final class NotificationMirrorService {
             appName: MessagingApp.displayName(for: app),
             sender: content.messagingKey == nil ? nil : content.title,
             concealedSubtitle: content.concealedSubtitle,
+            fullText: fullText,
             muteBehavior: .hold
         ))
     }

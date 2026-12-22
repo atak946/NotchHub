@@ -53,6 +53,11 @@ struct NotchContentView: View {
             NotesModuleView(store: services.notes, shelf: services.shelf, calculator: services.calculator)
         case .status:
             StatusModuleView(services: services)
+        case .notifications:
+            NotificationHistoryModuleView(
+                history: services.insights.mirror.history,
+                isMirrorRunning: model.settings.isEnabled(.status) && services.insights.mirror.isEnabled
+            ) { services.insights.mirror.open(app: $0) }
         case nil:
             Text("Ayarlar'dan bir modül etkinleştir")
                 .font(.system(size: 13, weight: .medium))

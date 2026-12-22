@@ -15,6 +15,8 @@ final class NotchAlertCenter {
     }
     /// Auto-dismiss progress of `current`; `nil` for alerts that stay until dismissed.
     private(set) var countdown: AlertCountdown?
+    /// "Tamamını oku": the current alert is grown to its full text and stays until closed.
+    private(set) var isExpanded = false
 
     /// While hovered the countdown pauses and resumes afterwards; a hover longer than
     /// `AlertTiming.maxHoverHold` (e.g. a pointer parked under the notch) dismisses the alert anyway.
@@ -61,7 +63,8 @@ final class NotchAlertCenter {
             return
         }
         if let key = alert.coalescingKey {
-            if current?.coalescingKey == key {
+            // Never replace text the user is reading; the update waits in the queue.
+            if current?.coalescingKey == key, !isExpanded {
                 show(alert, continuingChain: true)
                 return
             }
@@ -79,6 +82,7 @@ final class NotchAlertCenter {
         cancelDismiss()
         cancelHoverHoldLimit()
         current = nil
+        isExpanded = false
         countdown = nil
         chainStartedAt = nil
         isHovered = false
@@ -112,12 +116,22 @@ final class NotchAlertCenter {
         action?()
     }
 
+    /// "Tamamını oku": shows the full text and stops the countdown so reading is never cut off.
+    func expandCurrent() {
+        guard current?.expandableText != nil else { return }
+        cancelDismiss()
+        // The button is clicked while hovering; the hover limit must not close the text being read.
+        cancelHoverHoldLimit()
+        countdown = nil
+        isExpanded = true
+    }
+
     /// "Göster": reveals the concealed text of the current alert and restarts its countdown
     /// (at least the default duration) so there is time to read it.
     func revealContent() {
         guard let alert = current, alert.isContentConcealed else { return }
         current = alert.revealingContent()
-        guard let base = alert.autoDismissAfter else { return }
+        guard !isExpanded, let base = alert.autoDismissAfter else { return }
         let total = effectiveDuration(max(base, NotchAlert.defaultDuration), for: alert)
         countdown = AlertCountdown.started(total: total, at: now())
         if isHovered { countdown = countdown?.paused(at: now()) }
@@ -128,6 +142,7 @@ final class NotchAlertCenter {
         let start = now()
         if !continuingChain || chainStartedAt == nil { chainStartedAt = start }
         current = alert
+        isExpanded = false
         countdown = alert.autoDismissAfter.map { base in
             var total = effectiveDuration(base, for: alert)
             if continuingChain, let chainStartedAt {

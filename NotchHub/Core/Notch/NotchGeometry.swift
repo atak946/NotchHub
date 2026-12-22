@@ -67,6 +67,11 @@ struct NotchGeometry: Equatable, Sendable {
         return topCenteredRect(size: CGSize(width: width, height: notchSize.height + Self.alertContentSize.height))
     }
 
+    /// The alert grown by "Tamamını oku": as wide as the alert, as tall as the panel.
+    var expandedAlertRect: CGRect {
+        topCenteredRect(size: CGSize(width: alertRect.width, height: expandedRect.height))
+    }
+
     /// The window frame: expanded area plus room for the drop shadow on the sides and bottom.
     var panelRect: CGRect {
         let expanded = expandedRect

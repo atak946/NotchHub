@@ -221,6 +221,7 @@ extension SettingsSearchCatalog {
             SettingsSearchTerm("VPN", "VPN"),
             SettingsSearchTerm("VPN bağlantısını izle", "Monitor VPN Connection"),
             SettingsSearchTerm("VPN koptuğunda veya yeniden bağlandığında uyar", "Alert when the VPN disconnects or reconnects"),
+            SettingsSearchTerm("VPN koptuğunda çentikte işaret göster", "Show a notch indicator when the VPN disconnects"),
             SettingsSearchTerm("Algılanan istemci", "Detected Client"),
         ],
         synonyms: ["wifi", "wi-fi", "internet", "ethernet", "network", "çevrimdışı", "offline", "tünel", "tunnel", "wireguard", "forticlient", "cisco"]

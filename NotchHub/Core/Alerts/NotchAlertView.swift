@@ -17,6 +17,7 @@ struct NotchAlertView: View {
     static let rowTopGap: CGFloat = 2
     static let rowHeight: CGFloat = 46
     private static let barBottomInset: CGFloat = 7
+    private static let fullTextPadding: CGFloat = 6
     private static let minimumWingWidth: CGFloat = 36
 
     let alert: NotchAlert
@@ -37,7 +38,18 @@ struct NotchAlertView: View {
                 .frame(height: Self.rowHeight)
                 .padding(.top, Self.rowTopGap)
 
-            Spacer(minLength: 0)
+            if center.isExpanded, let text = alert.expandableText {
+                ScrollView {
+                    Text(text)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.white.opacity(0.86))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, Self.fullTextPadding)
+            } else {
+                Spacer(minLength: 0)
+            }
 
             AlertCountdownBar(countdown: center.countdown, tint: alert.style.tint)
                 .padding(.horizontal, max(layout.barInset, 0))
@@ -83,6 +95,11 @@ struct NotchAlertView: View {
                     .buttonStyle(AlertActionButtonStyle(tint: alert.style.tint))
                     .help("Gizlenen içeriği göster")
                     .accessibilityLabel("İçeriği göster")
+            }
+
+            if alert.expandableText != nil, !center.isExpanded {
+                Button("Tamamını oku") { center.expandCurrent() }
+                    .buttonStyle(AlertActionButtonStyle(tint: .white))
             }
 
             if let secondaryTitle = alert.secondaryActionTitle {

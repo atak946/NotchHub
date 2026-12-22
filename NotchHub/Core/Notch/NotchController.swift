@@ -222,7 +222,7 @@ final class NotchController {
             isExpanded: model.isExpanded,
             hasAlert: alerts.current != nil,
             hasHUD: hud.isAdjustableOnScreen // Only an adjustable HUD takes clicks, on its bar strip.
-        ).interactiveRect(in: model.geometry)
+        ).interactiveRect(in: model.geometry, isAlertExpanded: alerts.isExpanded)
     }
 
     private func cancelPendingTasks() {
@@ -235,6 +235,7 @@ final class NotchController {
     private func trackAlerts() {
         withObservationTracking {
             _ = alerts.current?.id
+            _ = alerts.isExpanded
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, !self.isTornDown else { return }
@@ -246,7 +247,7 @@ final class NotchController {
 
     private func handleAlertChange() {
         updateMouseInteractivity()
-        guard model.isExpanded, let module = alerts.current?.module else { return }
+        guard model.isExpanded, !alerts.isExpanded, let module = alerts.current?.module else { return }
         // Panel already open: jump to the alert's module and shake instead of showing a banner.
         model.select(module)
         model.attentionCount += 1

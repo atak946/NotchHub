@@ -37,6 +37,7 @@ enum NotchModule: String, CaseIterable, Identifiable, Sendable {
     case calendar
     case notes
     case status
+    case notifications
 
     var id: String { rawValue }
 
@@ -48,6 +49,7 @@ enum NotchModule: String, CaseIterable, Identifiable, Sendable {
         case .calendar: String(localized: "Sıradaki Toplantı")
         case .notes: String(localized: "Notlar")
         case .status: String(localized: "Durum")
+        case .notifications: String(localized: "Bildirimler")
         }
     }
 
@@ -59,6 +61,7 @@ enum NotchModule: String, CaseIterable, Identifiable, Sendable {
         case .calendar: "calendar"
         case .notes: "note.text"
         case .status: "gauge.with.dots.needle.67percent"
+        case .notifications: "bell"
         }
     }
 }

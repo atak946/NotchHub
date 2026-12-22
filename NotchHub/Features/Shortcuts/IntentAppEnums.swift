@@ -8,6 +8,7 @@ enum IntentModule: String, AppEnum {
     case calendar
     case notes
     case status
+    case notifications
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Modül"
 
@@ -18,6 +19,7 @@ enum IntentModule: String, AppEnum {
         .calendar: DisplayRepresentation(title: "Sıradaki Toplantı", image: .init(systemName: "calendar")),
         .notes: DisplayRepresentation(title: "Notlar", image: .init(systemName: "note.text")),
         .status: DisplayRepresentation(title: "Durum", image: .init(systemName: "gauge.with.dots.needle.67percent")),
+        .notifications: DisplayRepresentation(title: "Bildirimler", image: .init(systemName: "bell")),
     ]
 
     var notchModule: NotchModule {
@@ -28,6 +30,7 @@ enum IntentModule: String, AppEnum {
         case .calendar: .calendar
         case .notes: .notes
         case .status: .status
+        case .notifications: .notifications
         }
     }
 }

@@ -1825,6 +1825,66 @@
         }
       }
     },
+    "Ayarlar › Bildirimler'den açabilirsin.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn it on in Settings › Notifications."
+          }
+        }
+      }
+    },
+    "Bildirim geçmişi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification history"
+          }
+        }
+      }
+    },
+    "Bildirim geçmişi kapalı": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification history is off"
+          }
+        }
+      }
+    },
+    "Bildirim geçmişini sakla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep notification history"
+          }
+        }
+      }
+    },
+    "Bildirim yansıtma ve Durum modülü açık olmalı.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification mirroring and the Status module must be on."
+          }
+        }
+      }
+    },
+    "Bu uygulamanın içeriği gizli olduğu için metin saklanmadı.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text was not kept because this app's content is hidden."
+          }
+        }
+      }
+    },
     "Chrome, Arc, Brave ve Edge'deki YouTube ve YouTube Music sekmeleri. Tarayıcıda Görünüm › Geliştirici › Apple Events'ten JavaScript'e İzin Ver açık olmalı.": {
       "localizations": {
         "en": {
@@ -4509,6 +4569,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Type a target unit (e.g. 5 km mi)"
+          }
+        }
+      }
+    },
+    "Henüz bildirim yok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No notifications yet"
           }
         }
       }
@@ -7577,6 +7647,16 @@
         }
       }
     },
+    "Son 7 gün · %lld bildirim": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 7 days · %lld notifications"
+          }
+        }
+      }
+    },
     "Son bildirim: %@ · %@": {
       "localizations": {
         "en": {
@@ -7911,6 +7991,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Up next: %@"
+          }
+        }
+      }
+    },
+    "Tamamını oku": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read all"
           }
         }
       }
@@ -8507,6 +8597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All"
+          }
+        }
+      }
+    },
+    "Tümünü temizle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all"
           }
         }
       }
@@ -10169,6 +10269,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notch Preview"
+          }
+        }
+      }
+    },
+    "Çentikte gösterilen bildirimler 7 gün burada kalır.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications shown in the notch stay here for 7 days."
+          }
+        }
+      }
+    },
+    "Çentikte gösterilen bildirimler bu Mac'te şifrelenmemiş bir dosyada 7 gün saklanır (en fazla 500). İçeriği gizli uygulamaların metni kaydedilmez. Kapatınca mevcut geçmiş silinir.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications shown in the notch are kept on this Mac in an unencrypted file for 7 days (500 at most). Text from apps with hidden content is not saved. Turning this off erases the existing history."
           }
         }
       }

@@ -174,6 +174,7 @@ macOS bildirim bantları Erişilebilirlik API'si ile Bildirim Merkezi'nden okunu
 |---|---|---|
 | Çentik uyarısı | Mesajlaşma uygulamalarında başlık gönderici ("Ahmet Yılmaz"), alt başlık "WhatsApp · <mesaj, ~80 karakter>"; diğer uygulamalarda bildirim başlığı ve "<Uygulama> · <alt başlık veya metin>". "Aç" uygulamayı öne getirir | v1.2 |
 | Grup mesajları | Gövde "Ad: mesaj" biçimindeyse başlık "Ahmet · Proje Grubu" olur | v1.2 |
+| Bildirim geçmişi | "Bildirimler" sekmesi yansıtılan bildirimleri 7 gün (en fazla 500) saklar; içeriği gizli uygulamalarda yalnızca uygulama adı ve saat tutulur. Uzun bildirimlerde "Tamamını oku" | 1.12 |
 | macOS bildirimlerini gizle | Yansıtılan bant Bildirim Merkezi'nin "Kapat" eylemiyle kapatılır (varsayılan açık); bant kapanmadan önce kısa bir an görünebilir | v1.2 |
 | Hangi bildirimler | "Tüm uygulamalar" (varsayılan) veya "Yalnızca mesajlaşma uygulamaları" (whatsapp, zoom, teams, outlook, slack; düzenlenebilir, büyük/küçük harf duyarsız "içerir" eşleşmesi) | v1.2 |
 | Mesaj içeriğini göster | Kapalıyken alt başlık "WhatsApp · Yeni mesaj" olur | v1.2 |
