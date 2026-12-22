@@ -11,6 +11,8 @@ final class MediaService {
     static let idlePollInterval = MediaPollPolicy.idleInterval
     static let defaultCommandRefreshDelay: Duration = .milliseconds(350)
     static let artworkCacheCapacity = 32
+    /// Downloads per track before giving up, so one timeout does not leave the track without a cover.
+    static let maximumArtworkAttempts = 3
 
     static var defaultProviders: [any MediaProvider] {
         [SpotifyProvider(), MusicProvider(), WebPlayerProvider(source: .youtubeMusic), WebPlayerProvider(source: .youtube)]
@@ -38,9 +40,12 @@ final class MediaService {
     @ObservationIgnored private var snapshotDate: Date
     @ObservationIgnored private let loop = PowerAwareLoop()
     @ObservationIgnored private let events: (any MediaPlaybackEventSource)?
-    @ObservationIgnored private var artworkTask: Task<Void, Never>?
+    /// The running cover download, exposed for tests.
+    @ObservationIgnored private(set) var artworkTask: Task<Void, Never>?
     @ObservationIgnored private var artworkCache = BoundedCache<String, NSImage>(capacity: MediaService.artworkCacheCapacity)
     @ObservationIgnored private var currentArtworkID: String?
+    @ObservationIgnored private var artworkAttempts = 0
+    @ObservationIgnored private var needsArtworkRetry = false
     /// Bumped by every command so that polls started earlier cannot overwrite the optimistic state.
     @ObservationIgnored private var commandGeneration = 0
     /// The last command's task, exposed for tests.
@@ -302,7 +307,13 @@ final class MediaService {
             cancelArtwork()
             return
         }
-        guard artworkID != currentArtworkID else { return }
+        if artworkID != currentArtworkID {
+            artworkAttempts = 0
+        } else if !needsArtworkRetry {
+            return
+        }
+        needsArtworkRetry = false
+        artworkAttempts += 1
         currentArtworkID = artworkID
         artworkTask?.cancel()
 
@@ -312,25 +323,28 @@ final class MediaService {
         }
         guard let provider = provider(for: track.source) else { return }
         artworkTask = Task { [weak self] in
-            let image = await Self.loadImage(provider: provider, track: track)
+            let result = await Self.loadImage(provider: provider, track: track)
             guard !Task.isCancelled else { return }
-            self?.finishArtwork(image, for: artworkID)
+            self?.finishArtwork(result, for: artworkID)
         }
     }
 
-    private nonisolated static func loadImage(provider: any MediaProvider, track: NowPlaying) async -> Data? {
+    private nonisolated static func loadImage(provider: any MediaProvider, track: NowPlaying) async -> Result<Data?, any Error> {
         do {
-            return try await provider.fetchArtwork(for: track)
+            return .success(try await provider.fetchArtwork(for: track))
         } catch {
             Logger(subsystem: AppIdentity.logSubsystem, category: "Media")
                 .error("Artwork fetch failed: \(String(describing: error), privacy: .public)")
-            return nil
+            return .failure(error)
         }
     }
 
-    private func finishArtwork(_ data: Data?, for artworkID: String) {
+    private func finishArtwork(_ result: Result<Data?, any Error>, for artworkID: String) {
         guard artworkID == currentArtworkID else { return }
-        guard let data, let image = NSImage(data: data) else {
+        if case .failure = result {
+            needsArtworkRetry = artworkAttempts < Self.maximumArtworkAttempts
+        }
+        guard let data = try? result.get(), let image = NSImage(data: data) else {
             logger.debug("No artwork for current track")
             artwork = nil
             return
@@ -343,6 +357,7 @@ final class MediaService {
         artworkTask?.cancel()
         artworkTask = nil
         currentArtworkID = nil
+        needsArtworkRetry = false
         if artwork != nil {
             artwork = nil
         }

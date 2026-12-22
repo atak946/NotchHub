@@ -47,6 +47,7 @@ final class WebPlayerProvider: MediaProvider {
     private let appChecker: any RunningApplicationChecking
     private let downloader: any ArtworkDownloading
     private let isEnabled: @Sendable () -> Bool
+    private let systemSnapshot: @Sendable () -> SystemNowPlayingSnapshot?
     private let lastTab = Mutex<BrowserTabLocator?>(nil)
 
     init(
@@ -55,7 +56,8 @@ final class WebPlayerProvider: MediaProvider {
         runner: any ScriptRunner = AppleScriptRunner.shared,
         appChecker: any RunningApplicationChecking = WorkspaceRunningApplicationChecker(),
         downloader: any ArtworkDownloading = URLSessionArtworkDownloader(),
-        isEnabled: @escaping @Sendable () -> Bool = { WebPlayerSettings.isEnabled() }
+        isEnabled: @escaping @Sendable () -> Bool = { WebPlayerSettings.isEnabled() },
+        systemSnapshot: @escaping @Sendable () -> SystemNowPlayingSnapshot? = { SystemNowPlayingStore.shared.latest }
     ) {
         precondition(source.isWebPlayer, "WebPlayerProvider only drives web players")
         self.source = source
@@ -64,6 +66,7 @@ final class WebPlayerProvider: MediaProvider {
         self.appChecker = appChecker
         self.downloader = downloader
         self.isEnabled = isEnabled
+        self.systemSnapshot = systemSnapshot
     }
 
     func isRunning() async -> Bool {
@@ -95,13 +98,13 @@ final class WebPlayerProvider: MediaProvider {
             return nil
         }
         lastTab.withLock { $0 = chosen.0 }
-        return chosen.1
+        return systemSnapshot()?.refine(chosen.1, at: Date()) ?? chosen.1
     }
 
     func playPause() async throws { try await command(WebPlayerScripts.playPause(source)) }
     func next() async throws { try await command(WebPlayerScripts.next(source)) }
     func previous() async throws { try await command(WebPlayerScripts.previous(source)) }
-    func seek(to position: TimeInterval) async throws { try await command(WebPlayerScripts.seek(to: position)) }
+    func seek(to position: TimeInterval) async throws { try await command(WebPlayerScripts.seek(to: position, in: source)) }
     func setLiked(_ liked: Bool) async throws { try await command(WebPlayerScripts.setLiked(liked)) }
     func setRepeatMode(_ mode: RepeatMode) async throws { try await command(WebPlayerScripts.setRepeatMode(mode)) }
     func setVolume(_ volume: Double) async throws { try await command(WebPlayerScripts.setVolume(volume)) }
@@ -170,15 +173,25 @@ enum WebPlayerScripts {
         var vol=p&&p.getVolume?p.getVolume():v.volume*100;\
         if(v.muted||(p&&p.isMuted&&p.isMuted()))vol=0;\
         var liked='',rep='',nextTitle='',nextArtist='';\
+        var pos=v.currentTime,dur=v.duration;\
         \(music ? musicExtras : "")\
-        return [state,title,(m&&m.artist)||'',(m&&m.album)||'',isFinite(v.duration)?v.duration:0,v.currentTime,art,\
+        return [state,title,(m&&m.artist)||'',(m&&m.album)||'',isFinite(dur)?dur:0,pos,art,\
         liked,'',rep,Math.round(vol),v.playbackRate,nextTitle,nextArtist].join(s);
         """)
     }
 
-    /// Like status, repeat mode and the next queue item from YouTube Music's player bar.
-    private static let musicExtras = """
+    /// The current song's position (`bn`) and length (`bm`) in whole seconds from YouTube Music's player bar.
+    /// Gapless playback appends the next song to the same `<video>`, so the element's own clock spans several songs.
+    private static let musicTimeline = """
     var bar=document.querySelector('ytmusic-player-bar');\
+    var pb=bar&&bar.querySelector('#progress-bar');\
+    var bn=pb?Number(pb.getAttribute('aria-valuenow')):NaN,bm=pb?Number(pb.getAttribute('aria-valuemax')):NaN;\
+    var hasBar=isFinite(bn)&&bm>0;
+    """
+
+    /// Timeline, like status, repeat mode and the next queue item from YouTube Music's player bar.
+    private static let musicExtras = musicTimeline + """
+    if(hasBar){pos=bn;dur=bm;}\
     var lb=bar&&bar.querySelector('ytmusic-like-button-renderer');\
     if(lb){liked=String(lb.getAttribute('like-status')==='LIKE');}\
     var rm=bar&&bar.getAttribute('repeat-mode');\
@@ -221,8 +234,11 @@ enum WebPlayerScripts {
         }
     }
 
-    static func seek(to position: TimeInterval) -> String {
+    static func seek(to position: TimeInterval, in source: MediaSource) -> String {
         let target = AppleScriptBridge.literal(position)
+        if source == .youtubeMusic {
+            return wrap(musicTimeline + "if(v){v.currentTime=hasBar?v.currentTime-bn+\(target):\(target);}")
+        }
         return wrap("if(p&&p.seekTo){p.seekTo(\(target),true);}else if(v){v.currentTime=\(target);}")
     }
 

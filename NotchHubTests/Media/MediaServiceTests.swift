@@ -134,6 +134,30 @@ struct MediaServiceTests {
         #expect(service.nowPlaying?.source == .spotify)
     }
 
+    // MARK: Artwork
+
+    private func artworkFetches(error: ScriptError?) async -> Int {
+        let track = NowPlaying(
+            title: "Song", artist: "Artist", album: "", duration: 200, position: 0, isPlaying: true,
+            source: .youtubeMusic, artworkID: "cover"
+        )
+        let provider = FakeMediaProvider(source: .youtubeMusic, track: track, artworkError: error)
+        let service = makeService([provider])
+        for _ in 0..<(MediaService.maximumArtworkAttempts + 2) {
+            await service.refresh()
+            await service.artworkTask?.value
+        }
+        return provider.artworkFetchCount
+    }
+
+    @Test func retriesAFailedArtworkDownloadAFewTimes() async {
+        #expect(await artworkFetches(error: .notPermitted) == MediaService.maximumArtworkAttempts)
+    }
+
+    @Test func doesNotRetryATrackWithoutArtwork() async {
+        #expect(await artworkFetches(error: nil) == 1)
+    }
+
     // MARK: Auto-advance
 
     @Test func countsATrackThatRanToItsEndAsAutoAdvance() async {

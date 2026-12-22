@@ -72,7 +72,7 @@ struct WebPlayerProviderTests {
 
         let command = try #require(runner.scripts.last)
         #expect(command.contains("is \"tab-7\" then"))
-        #expect(command.contains("p.seekTo(30.000,true)"))
+        #expect(command.contains("v.currentTime-bn+30.000"))
     }
 
     @Test func ignoresCommandsBeforeAnyTabWasRead() async throws {
