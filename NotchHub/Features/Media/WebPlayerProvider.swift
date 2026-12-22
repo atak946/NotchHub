@@ -40,6 +40,9 @@ struct BrowserTabLocator: Equatable, Sendable {
 /// Each poll scans the running browsers' tabs whose URL matches the site and reads the page's `<video>` and
 /// Media Session metadata. Needs "Allow JavaScript from Apple Events" (View › Developer) in the browser.
 final class WebPlayerProvider: MediaProvider {
+    /// How long a track may outlive its last successful read while the system still reports it.
+    static let maximumHold: TimeInterval = 30
+
     let source: MediaSource
 
     private let browsers: [MediaBrowser]
@@ -48,7 +51,9 @@ final class WebPlayerProvider: MediaProvider {
     private let downloader: any ArtworkDownloading
     private let isEnabled: @Sendable () -> Bool
     private let systemSnapshot: @Sendable () -> SystemNowPlayingSnapshot?
+    private let now: @Sendable () -> Date
     private let lastTab = Mutex<BrowserTabLocator?>(nil)
+    private let lastRead = Mutex<(track: NowPlaying, date: Date)?>(nil)
 
     init(
         source: MediaSource,
@@ -57,7 +62,8 @@ final class WebPlayerProvider: MediaProvider {
         appChecker: any RunningApplicationChecking = WorkspaceRunningApplicationChecker(),
         downloader: any ArtworkDownloading = URLSessionArtworkDownloader(),
         isEnabled: @escaping @Sendable () -> Bool = { WebPlayerSettings.isEnabled() },
-        systemSnapshot: @escaping @Sendable () -> SystemNowPlayingSnapshot? = { SystemNowPlayingStore.shared.latest }
+        systemSnapshot: @escaping @Sendable () -> SystemNowPlayingSnapshot? = { SystemNowPlayingStore.shared.latest },
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         precondition(source.isWebPlayer, "WebPlayerProvider only drives web players")
         self.source = source
@@ -67,6 +73,7 @@ final class WebPlayerProvider: MediaProvider {
         self.downloader = downloader
         self.isEnabled = isEnabled
         self.systemSnapshot = systemSnapshot
+        self.now = now
     }
 
     func isRunning() async -> Bool {
@@ -77,7 +84,8 @@ final class WebPlayerProvider: MediaProvider {
         let script = WebPlayerScripts.scan(urlPrefixes: WebPlayerScripts.urlPrefixes(for: source), javaScript: WebPlayerScripts.read(source))
         var candidates: [(BrowserTabLocator, NowPlaying)] = []
         var firstError: ScriptError?
-        for bridge in await runningBridges() {
+        let bridges = await runningBridges()
+        for bridge in bridges {
             do {
                 guard let text = try await bridge.run(script)?.text,
                       let reading = WebPlayerScripts.splitTab(text),
@@ -93,12 +101,19 @@ final class WebPlayerProvider: MediaProvider {
             ?? candidates.first(where: { $0.0 == previous })
             ?? candidates.first
         else {
+            if firstError?.needsUserAction != true, let previous,
+               bridges.contains(where: { $0.bundleIdentifier == previous.bundleIdentifier }), let held = heldTrack() {
+                return held
+            }
             lastTab.withLock { $0 = nil }
+            lastRead.withLock { $0 = nil }
             if let firstError { throw firstError }
             return nil
         }
         lastTab.withLock { $0 = chosen.0 }
-        return systemSnapshot()?.refine(chosen.1, at: Date()) ?? chosen.1
+        let date = now()
+        lastRead.withLock { $0 = (chosen.1, date) }
+        return systemSnapshot()?.refine(chosen.1, at: date) ?? chosen.1
     }
 
     func playPause() async throws { try await command(WebPlayerScripts.playPause(source)) }
@@ -117,6 +132,16 @@ final class WebPlayerProvider: MediaProvider {
     }
 
     // MARK: Private
+
+    /// The last track, while the system still reports it. macOS may route a scan to a second, short-lived instance
+    /// of the browser (such as a headless one), which has no tabs or quits before it answers.
+    private func heldTrack() -> NowPlaying? {
+        let date = now()
+        guard let last = lastRead.withLock({ $0 }), let system = systemSnapshot(),
+              system.title == last.track.title, date.timeIntervalSince(last.date) <= Self.maximumHold
+        else { return nil }
+        return last.track.with(position: system.position(at: date), isPlaying: system.rate > 0)
+    }
 
     private func runningBridges() async -> [AppleScriptBridge] {
         guard isEnabled() else { return [] }
