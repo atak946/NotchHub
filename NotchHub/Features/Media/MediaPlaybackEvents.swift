@@ -9,7 +9,7 @@ protocol MediaPlaybackEventSource: AnyObject {
 }
 
 /// Spotify and Music broadcast distributed notifications on play, pause and track change; NSWorkspace reports
-/// player launches and quits.
+/// player launches and quits. Browser tabs announce themselves through the system's Now Playing state.
 @MainActor
 final class SystemMediaPlaybackEvents: MediaPlaybackEventSource {
     static let distributedNames = [
@@ -20,6 +20,7 @@ final class SystemMediaPlaybackEvents: MediaPlaybackEventSource {
     private let bundleIdentifiers: Set<String>
     private var tokens: [(NotificationCenter, any NSObjectProtocol)] = []
     private var keyMonitor: Any?
+    private let systemNowPlaying = SystemNowPlayingMonitor()
 
     init(bundleIdentifiers: Set<String> = Set(MediaSource.allCases.compactMap(\.bundleIdentifier) + MediaBrowser.bundleIdentifiers)) {
         self.bundleIdentifiers = bundleIdentifiers
@@ -32,6 +33,7 @@ final class SystemMediaPlaybackEvents: MediaPlaybackEventSource {
             observe(distributed, Notification.Name(name), onChange: onChange)
         }
         observeMediaKeys(onChange: onChange)
+        systemNowPlaying.start(onChange: onChange)
         let workspace = NSWorkspace.shared.notificationCenter
         let ids = bundleIdentifiers
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
@@ -47,6 +49,7 @@ final class SystemMediaPlaybackEvents: MediaPlaybackEventSource {
             center.removeObserver(token)
         }
         tokens = []
+        systemNowPlaying.stop()
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
         }
@@ -103,8 +106,8 @@ enum MediaPollPolicy {
     static let pausedInterval: Duration = .seconds(15)
     /// No player runs; launches are pushed by NSWorkspace.
     static let idleInterval: Duration = .seconds(30)
-    /// A browser tab is playing. Browsers push nothing, so a skip made in the page is only seen by polling;
-    /// one Chrome read takes about 0.25 s.
+    /// A browser tab is playing. `SystemNowPlayingMonitor` pushes most changes; this covers the rest.
+    /// One Chrome read takes about 0.25 s.
     static let webPlayingInterval: Duration = .seconds(2)
     /// Poll this long after the playing track is due to end, so an auto-advance shows up at once.
     static let trackEndGrace: Duration = .milliseconds(600)

@@ -48,8 +48,11 @@ final class FakeMediaProvider: MediaProvider, @unchecked Sendable {
     private var track: NowPlaying?
     private var fetchError: ScriptError?
     private var recorded: [Command] = []
+    private var artworkError: ScriptError?
+    private var artworkFetches = 0
 
-    init(source: MediaSource, running: Bool = true, track: NowPlaying? = nil, fetchError: ScriptError? = nil) {
+    init(source: MediaSource, running: Bool = true, track: NowPlaying? = nil, fetchError: ScriptError? = nil, artworkError: ScriptError? = nil) {
+        self.artworkError = artworkError
         self.source = source
         self.running = running
         self.track = track
@@ -57,6 +60,7 @@ final class FakeMediaProvider: MediaProvider, @unchecked Sendable {
     }
 
     var commands: [Command] { lock.withLock { recorded } }
+    var artworkFetchCount: Int { lock.withLock { artworkFetches } }
 
     func update(track: NowPlaying?, running: Bool = true) {
         lock.withLock {
@@ -78,7 +82,13 @@ final class FakeMediaProvider: MediaProvider, @unchecked Sendable {
     func next() async throws { record(.next) }
     func previous() async throws { record(.previous) }
     func seek(to position: TimeInterval) async throws { record(.seek(position)) }
-    func fetchArtwork(for track: NowPlaying) async throws -> Data? { nil }
+    func fetchArtwork(for track: NowPlaying) async throws -> Data? {
+        try lock.withLock {
+            artworkFetches += 1
+            if let artworkError { throw artworkError }
+            return nil
+        }
+    }
 
     private func record(_ command: Command) {
         lock.withLock { recorded.append(command) }
