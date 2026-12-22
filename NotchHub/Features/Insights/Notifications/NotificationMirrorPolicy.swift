@@ -128,6 +128,17 @@ enum NotificationMirrorPolicy {
         )
     }
 
+    /// Everything the banner says, for reading in full. Messaging keeps the text without the sender prefix.
+    static func fullText(for banner: NotificationBanner, keywords: [String]) -> String? {
+        let body = banner.fullBody ?? banner.body
+        if matches(app: banner.app, keywords: keywords) {
+            if let body { return NotificationBannerParser.splitSenderPrefix(body)?.message ?? body }
+            return banner.subtitle
+        }
+        let parts = [banner.subtitle, body].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
+    }
+
     /// Shown: the text (or placeholder). Hidden: "İçerik gizlendi" plus the text kept aside for "Göster";
     /// with no text at all there is nothing to hide, so the placeholder is used either way.
     static func visibleText(

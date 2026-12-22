@@ -58,7 +58,7 @@ struct SettingsStoreTests {
         let store = SettingsStore(defaults: defaults)
 
         #expect(store.displayMode == .builtIn)
-        #expect(store.enabledModules == [.shelf, .notes])
+        #expect(store.enabledModules == [.shelf, .notes, .notifications])
     }
 
     @Test func enablesModulesAddedAfterAnUpgrade() {
@@ -67,7 +67,7 @@ struct SettingsStoreTests {
 
         let store = SettingsStore(defaults: defaults)
 
-        #expect(store.enabledModules == [.shelf, .media, .notes])
+        #expect(store.enabledModules == [.shelf, .media, .notes, .notifications])
     }
 
     @Test func keepsNewModuleOffOnceUserDisabledIt() {

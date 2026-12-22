@@ -18,7 +18,8 @@ struct NotificationBannerParserTests {
         )
         let banner = try #require(NotificationBannerParser.banner(from: raw))
         #expect(banner == NotificationBanner(
-            id: "9FACE2D4", app: "WhatsApp", title: "Ahmet Yılmaz", subtitle: "Test", body: "Merhaba dünya"
+            id: "9FACE2D4", app: "WhatsApp", title: "Ahmet Yılmaz", subtitle: "Test", body: "Merhaba dünya",
+            fullBody: "Merhaba\ndünya"
         ))
     }
 

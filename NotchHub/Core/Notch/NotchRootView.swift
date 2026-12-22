@@ -41,6 +41,10 @@ struct NotchRootView: View {
         )
     }
 
+    private var currentAlertRect: CGRect {
+        alerts.isExpanded ? model.geometry.expandedAlertRect : model.geometry.alertRect
+    }
+
     private var topRadius: CGFloat { Self.topRadius[presentation] ?? 6 }
     private var bottomRadius: CGFloat { Self.bottomRadius[presentation] ?? 10 }
 
@@ -50,7 +54,7 @@ struct NotchRootView: View {
         case .expanded:
             return geometry.expandedRect.size
         case .alert:
-            return geometry.alertRect.size
+            return currentAlertRect.size
         case .cameraMirror:
             return geometry.cameraMirrorRect.size
         case .collapsed, .hud:
@@ -141,7 +145,7 @@ struct NotchRootView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
         case .alert:
             if let alert = alerts.current {
-                let alertSize = model.geometry.alertRect.size
+                let alertSize = currentAlertRect.size
                 NotchAlertView(alert: alert, center: alerts, layout: alertLayout(notchHeight: notchHeight)) {
                     openModule(for: alert)
                 }

@@ -33,7 +33,8 @@ final class Insights {
         store: any TimeLedgerStoring = FileTimeLedgerStore.makeDefault(),
         clock: any InsightsClock = SystemInsightsClock(),
         calendar: Calendar = .autoupdatingCurrent,
-        pasteboard: any InsightsPasteboard = SystemInsightsPasteboard()
+        pasteboard: any InsightsPasteboard = SystemInsightsPasteboard(),
+        history: NotificationHistoryStore? = nil
     ) {
         let permission = AccessibilityPermission(checker: trustChecker)
         self.permission = permission
@@ -44,7 +45,8 @@ final class Insights {
         )
         mirror = NotificationMirrorService(
             alerts: alerts, permission: permission, reader: bannerReader, observer: bannerObserver,
-            activator: activator, ledger: ledger, clock: clock, defaults: defaults
+            activator: activator, ledger: ledger, clock: clock, defaults: defaults,
+            history: history ?? NotificationHistoryStore(defaults: defaults)
         )
         timeTracker = TimeTracker(
             alerts: alerts, permission: permission, probe: probe, store: store,

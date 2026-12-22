@@ -27,10 +27,10 @@ enum NotchPresentation: Equatable, Sendable {
 
     /// The only area of the window that may take clicks; `nil` keeps the whole window click-through.
     /// Callers resolve `.hud` only while the HUD can be dragged; otherwise it stays click-through as `.collapsed`.
-    func interactiveRect(in geometry: NotchGeometry) -> CGRect? {
+    func interactiveRect(in geometry: NotchGeometry, isAlertExpanded: Bool = false) -> CGRect? {
         switch self {
         case .expanded: geometry.expandedRect
-        case .alert: geometry.alertRect
+        case .alert: isAlertExpanded ? geometry.expandedAlertRect : geometry.alertRect
         case .cameraMirror: geometry.cameraMirrorRect
         case .hud: geometry.hudBarRect
         case .collapsed: nil

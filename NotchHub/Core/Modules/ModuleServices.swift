@@ -172,7 +172,7 @@ final class ModuleServices {
         case .media:
             media.start()
             audio.start()
-        case .timer:
+        case .timer, .notifications:
             break
         case .calendar:
             calendar.start()
@@ -201,6 +201,8 @@ final class ModuleServices {
             calendar.stop()
         case .notes:
             notes.stop()
+        case .notifications:
+            break
         case .status:
             system.stop()
             devOps.stop()

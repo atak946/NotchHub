@@ -52,6 +52,8 @@ struct NotchAlert: Identifiable {
     /// Private text (e.g. a message body) kept only in memory until the user reveals it; `subtitle`
     /// carries the placeholder meanwhile. Private so no view can render it by accident.
     private let concealedSubtitle: String?
+    /// The whole text behind a shortened subtitle; private so concealed text cannot leak through it.
+    private let fullText: String?
     /// Set by `revealingContent()` when the user pressed "Göster".
     private(set) var isContentRevealed = false
 
@@ -71,6 +73,7 @@ struct NotchAlert: Identifiable {
         timestampText: String? = nil,
         battery: AlertBatteryGlyph? = nil,
         concealedSubtitle: String? = nil,
+        fullText: String? = nil,
         secondaryActionTitle: String? = nil,
         secondaryAction: (@MainActor () -> Void)? = nil,
         muteBehavior: AlertMuteBehavior = .drop
@@ -90,6 +93,7 @@ struct NotchAlert: Identifiable {
         self.timestampText = timestampText.flatMap(Self.cleaned)
         self.battery = battery
         self.concealedSubtitle = concealedSubtitle.flatMap(Self.cleaned)
+        self.fullText = fullText.flatMap(Self.cleaned)
         self.secondaryActionTitle = secondaryActionTitle
         self.secondaryAction = secondaryAction
         self.muteBehavior = muteBehavior
@@ -104,6 +108,12 @@ struct NotchAlert: Identifiable {
     var displayedSubtitle: String? {
         guard isContentRevealed, let concealedSubtitle else { return subtitle }
         return concealedSubtitle
+    }
+
+    /// Text for "Tamamını oku"; `nil` while concealed or when the subtitle already says everything.
+    var expandableText: String? {
+        guard !isContentConcealed, let fullText, fullText != displayedSubtitle else { return nil }
+        return fullText
     }
 
     /// The same alert (same id) with its concealed text revealed; unchanged when nothing is concealed.

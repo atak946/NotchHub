@@ -8,6 +8,8 @@ struct NotificationBanner: Identifiable, Equatable, Sendable {
     let title: String
     let subtitle: String?
     let body: String?
+    /// `body` with line breaks kept and a higher cap, for the history and "Tamamını oku".
+    var fullBody: String? = nil
 }
 
 /// Raw AX values of a banner element before parsing (all optional: AX is external input).
@@ -38,6 +40,8 @@ struct NotificationSender: Equatable, Sendable {
 enum NotificationBannerParser {
     /// Hard cap per field so a hostile or runaway notification can never bloat memory or the UI.
     static let maxFieldLength = 500
+    /// Cap of the full text kept for reading later.
+    static let maxFullTextLength = 4_000
     /// Group senders are short names; longer prefixes are treated as ordinary text ("Not: …").
     static let maxSenderLength = 40
     static let maxSenderWords = 4
@@ -56,7 +60,7 @@ enum NotificationBannerParser {
         let body = clean(raw.body)
         guard let id = clean(raw.identifier) ?? clean(raw.description) else { return nil }
         guard title != nil || body != nil else { return nil }
-        return NotificationBanner(id: id, app: app, title: title ?? "", subtitle: clean(raw.subtitle), body: body)
+        return NotificationBanner(id: id, app: app, title: title ?? "", subtitle: clean(raw.subtitle), body: body, fullBody: cleanKeepingLines(raw.body))
     }
 
     /// Group chats put the group in the title and "Sender: text" in the body; that becomes
@@ -104,6 +108,21 @@ enum NotificationBannerParser {
         let collapsed = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
         guard !collapsed.isEmpty else { return nil }
         return String(collapsed.prefix(maxFieldLength))
+    }
+
+    /// Like `clean` but keeps line breaks (at most one blank line) and allows `maxFullTextLength`.
+    static func cleanKeepingLines(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map {
+            $0.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        var kept: [String] = []
+        for line in lines where !(line.isEmpty && (kept.last?.isEmpty ?? true)) {
+            kept.append(line)
+        }
+        if kept.last?.isEmpty == true { kept.removeLast() }
+        guard !kept.isEmpty else { return nil }
+        return String(kept.joined(separator: "\n").prefix(maxFullTextLength))
     }
 
     /// Without a title child, the second description component is the title.

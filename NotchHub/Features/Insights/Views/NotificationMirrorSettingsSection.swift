@@ -22,6 +22,9 @@ struct NotificationMirrorSettingsSection: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        if let history = mirror.history {
+            NotificationHistorySettingsSection(history: history)
+        }
         NotificationPrivacySettingsSection(privacy: mirror.privacy, globalShowsText: mirror.showsMessageText)
             .disabled(!mirror.isEnabled)
         Section("Mesajlaşma uygulamaları") {
