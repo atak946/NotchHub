@@ -79,6 +79,8 @@ struct VPNSettingsSection: View {
             Toggle("VPN bağlantısını izle", isOn: $monitor.isEnabled)
             Toggle("VPN koptuğunda veya yeniden bağlandığında uyar", isOn: $monitor.alertsEnabled)
                 .disabled(!monitor.isEnabled)
+            Toggle("VPN koptuğunda çentikte işaret göster", isOn: $monitor.dropIndicatorEnabled)
+                .disabled(!monitor.isEnabled)
             LabeledContent("Algılanan istemci", value: monitor.clientDisplayName ?? String(localized: "Yok"))
             Text(Self.detectionHint)
                 .font(.caption)

@@ -6,6 +6,8 @@ DEVELOPMENT_TEAM =
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 OTHER_CODE_SIGN_FLAGS =
+// Hardened runtime for release signing; Local.xcconfig may turn it off for self-signed local builds.
+NH_HARDENED_RUNTIME = YES
 
 // Sparkle update feed and EdDSA public key; empty disables update checks.
 SU_FEED_URL =
