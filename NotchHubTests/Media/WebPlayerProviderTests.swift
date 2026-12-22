@@ -91,6 +91,41 @@ struct WebPlayerProviderTests {
         #expect(track?.title == "Brave")
     }
 
+    // MARK: Misrouted scans
+
+    /// A second, short-lived instance of the browser (e.g. a headless one) can answer the scan with no tabs.
+    private func rereading(systemTitle: String?, rate: Double = 1, after seconds: TimeInterval = 4) async throws -> NowPlaying? {
+        let clock = FakeClock()
+        let start = clock.now.timeIntervalSince1970
+        let snapshot = systemTitle.map {
+            SystemNowPlayingSnapshot(title: $0, elapsed: 12, timestamp: start, duration: 200.5, rate: rate)
+        }
+        let provider = WebPlayerProvider(
+            source: .youtubeMusic, runner: FakeScriptRunner(outputs: [reading(tab: "1")]), appChecker: arcRunning,
+            downloader: FakeDownloader(data: Data()), isEnabled: { true }, systemSnapshot: { snapshot }, now: { clock.now }
+        )
+        _ = try await provider.fetchNowPlaying()
+        clock.advance(by: seconds)
+        return try await provider.fetchNowPlaying()
+    }
+
+    @Test func keepsTheTrackWhileTheSystemStillReportsIt() async throws {
+        let track = try #require(try await rereading(systemTitle: "Song"))
+        #expect(track.title == "Song")
+        #expect(track.isPlaying)
+        #expect(abs(track.position - 16) < 0.001)
+        #expect(try await rereading(systemTitle: "Song", rate: 0)?.isPlaying == false)
+    }
+
+    @Test func dropsTheTrackWhenTheSystemDoesNotConfirmIt() async throws {
+        #expect(try await rereading(systemTitle: nil) == nil)
+        #expect(try await rereading(systemTitle: "Other") == nil)
+    }
+
+    @Test func stopsKeepingTheTrackAfterAWhile() async throws {
+        #expect(try await rereading(systemTitle: "Song", after: WebPlayerProvider.maximumHold + 1) == nil)
+    }
+
     @Test func reportsDisabledJavaScript() async {
         let message = "Executing JavaScript through AppleScript is turned off."
         let runner = FakeScriptRunner(error: .executionFailed(code: 12, message: message))

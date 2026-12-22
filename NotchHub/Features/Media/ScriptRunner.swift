@@ -22,6 +22,9 @@ enum ScriptError: Error, Equatable, Sendable {
     /// A browser refused `execute javascript` because "Allow JavaScript from Apple Events" is off.
     case javaScriptDisabled
 
+    /// The user has to change a setting; retrying does not help.
+    var needsUserAction: Bool { self == .notPermitted || self == .javaScriptDisabled }
+
     static let notPermittedCode = -1743
     static let applicationNotRunningCode = -600
 
