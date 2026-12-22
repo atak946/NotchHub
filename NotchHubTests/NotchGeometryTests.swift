@@ -144,3 +144,27 @@ struct FullScreenMatcherTests {
         #expect(!FullScreenMatcher.covers(window, display: display))
     }
 }
+
+struct FullScreenSpaceMatcherTests {
+    private func display(_ identifier: String, type: Int) -> [String: Any] {
+        ["Display Identifier": identifier, "Current Space": ["type": type]]
+    }
+
+    @Test func findsOnlyDisplaysShowingFullScreenSpaces() {
+        let identifiers = FullScreenSpaceMatcher.fullScreenDisplayIdentifiers(
+            in: [display("A", type: 4), display("B", type: 0)]
+        )
+        #expect(identifiers == ["A"])
+    }
+
+    @Test func matchesDisplayUUIDIgnoringCase() {
+        #expect(FullScreenSpaceMatcher.matches(displayIdentifier: "abc", in: ["ABC"]))
+        #expect(!FullScreenSpaceMatcher.matches(displayIdentifier: "def", in: ["ABC"]))
+        #expect(!FullScreenSpaceMatcher.matches(displayIdentifier: nil, in: ["ABC"]))
+    }
+
+    @Test func sharedSpaceCoversEveryDisplay() {
+        #expect(FullScreenSpaceMatcher.matches(displayIdentifier: "any", in: ["Main"]))
+        #expect(FullScreenSpaceMatcher.matches(displayIdentifier: nil, in: ["Main"]))
+    }
+}

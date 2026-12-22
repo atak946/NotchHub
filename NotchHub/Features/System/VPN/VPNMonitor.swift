@@ -16,6 +16,7 @@ final class VPNMonitor {
     enum Keys {
         static let isEnabled = "VPN.isEnabled"
         static let alertsEnabled = "VPN.alertsEnabled"
+        static let dropIndicatorEnabled = "VPN.dropIndicatorEnabled"
     }
 
     /// Debounced state shown in the UI.
@@ -45,6 +46,11 @@ final class VPNMonitor {
 
     var alertsEnabled: Bool {
         didSet { defaults.set(alertsEnabled, forKey: Keys.alertsEnabled) }
+    }
+
+    /// Off by default: a deliberate disconnect looks exactly like a drop, so the dot would otherwise stay until the next connection.
+    var dropIndicatorEnabled: Bool {
+        didSet { defaults.set(dropIndicatorEnabled, forKey: Keys.dropIndicatorEnabled) }
     }
 
     @ObservationIgnored private let alerts: NotchAlertCenter
@@ -79,11 +85,12 @@ final class VPNMonitor {
         poller = SystemPoller(clock: clock)
         isEnabled = defaults.object(forKey: Keys.isEnabled) as? Bool ?? true
         alertsEnabled = defaults.object(forKey: Keys.alertsEnabled) as? Bool ?? true
+        dropIndicatorEnabled = defaults.bool(forKey: Keys.dropIndicatorEnabled)
     }
 
-    /// Red shield beside the notch only while the VPN is down after having been up.
+    /// Red shield beside the notch while the VPN is down after having been up, if the user opted in.
     var hasCompactIndicator: Bool {
-        isEnabled && tracker.isDropped && state == .disconnected
+        isEnabled && dropIndicatorEnabled && tracker.isDropped && state == .disconnected
     }
 
     // MARK: - Lifecycle

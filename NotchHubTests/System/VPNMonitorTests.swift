@@ -53,6 +53,19 @@ struct VPNMonitorTests {
         #expect(alerts.current?.style == .urgent)
         #expect(alerts.current?.autoDismissAfter == NotchAlert.importantDuration)
         #expect(alerts.current?.coalescingKey == VPNMonitor.alertKey)
+    }
+
+    @Test func dropIndicatorIsOptIn() {
+        let monitor = makeMonitor()
+        reader.setConnected(false)
+        monitor.refresh()
+        clock.advance(by: VPNMonitor.debounceInterval)
+        monitor.settle()
+
+        #expect(monitor.state == .disconnected)
+        #expect(!monitor.hasCompactIndicator)
+
+        monitor.dropIndicatorEnabled = true
         #expect(monitor.hasCompactIndicator)
     }
 

@@ -9057,6 +9057,16 @@
         }
       }
     },
+    "VPN koptuğunda çentikte işaret göster": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show a notch indicator when the VPN disconnects"
+          }
+        }
+      }
+    },
     "VPN uygulaması": {
       "localizations": {
         "en": {
