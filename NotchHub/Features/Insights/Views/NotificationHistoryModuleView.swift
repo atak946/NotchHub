@@ -111,8 +111,10 @@ private struct NotificationHistoryRow: View {
                 if !isExpanded { preview }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(entry.appName)
-                .lineLimit(1)
+            if entry.appName != entry.title {
+                Text(entry.appName)
+                    .lineLimit(1)
+            }
             Text(entry.date, format: Self.timeFormat(for: entry.date))
                 .monospacedDigit()
         }

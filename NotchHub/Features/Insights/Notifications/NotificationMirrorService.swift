@@ -237,14 +237,16 @@ final class NotificationMirrorService {
         }
         lastMirrored = MirroredNotification(title: content.title, appName: MessagingApp.displayName(for: app), date: now)
         let fullText = NotificationMirrorPolicy.fullText(for: banner, keywords: keywords)
+        let isHidden = content.concealedSubtitle != nil
         history?.record(NotificationHistoryEntry(
             id: UUID(),
             app: app,
             appName: MessagingApp.displayName(for: app),
             bundleID: bundleID,
-            title: content.title,
-            text: content.concealedSubtitle == nil ? fullText : nil,
-            isContentHidden: content.concealedSubtitle != nil,
+            // The title names the sender, which hidden content must not leave on disk either.
+            title: isHidden ? MessagingApp.displayName(for: app) : content.title,
+            text: isHidden ? nil : fullText,
+            isContentHidden: isHidden,
             canOpen: openAction != nil,
             date: now
         ))

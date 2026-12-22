@@ -124,9 +124,11 @@ struct NotificationHistoryTests {
         let recorded = try #require(store.entries.first)
         #expect(recorded.text == nil)
         #expect(recorded.isContentHidden)
+        #expect(recorded.title == recorded.appName)
         #expect(alerts.current?.expandableText == nil)
         let bytes = try Data(contentsOf: directory.appending(path: NotificationHistoryStorage.fileName))
         #expect(String(decoding: bytes, as: UTF8.self).contains("uzun") == false)
+        #expect(String(decoding: bytes, as: UTF8.self).contains("Ahmet") == false)
     }
 
     // MARK: - Tamamını oku
